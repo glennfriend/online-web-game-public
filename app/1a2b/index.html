@@ -68,35 +68,36 @@
   .seg button:last-child { border-right: 0; }
   .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 
-  #slots { display: flex; justify-content: center; gap: 8px; margin: 14px 0 12px; }
+  #slots { display: flex; justify-content: center; gap: 8px; margin: 10px 0 8px; }
   .slot {
-    width: 52px; height: 60px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel);
-    display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600;
+    width: 44px; height: 48px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel);
+    display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .slot.next { border-color: var(--accent); }
   .slot.win { border-color: var(--ok); color: var(--ok); }
 
-  #pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; touch-action: manipulation; }
+  /* 兩排數字,右邊一欄放「刪除」和「猜」,省下一整排的高度 */
+  #pad { display: grid; grid-template-columns: repeat(5, 1fr) 1.25fr; gap: 5px; touch-action: manipulation; }
   #pad button {
     border: 1px solid var(--border); background: var(--panel); color: var(--ink);
-    border-radius: 10px; min-height: 52px; font: inherit; font-size: 22px; cursor: pointer;
+    border-radius: 10px; min-height: 44px; padding: 0; font: inherit; font-size: 19px; cursor: pointer;
     touch-action: manipulation; user-select: none; -webkit-user-select: none;
   }
   #pad button:active { transform: scale(0.96); }
   #pad button:disabled { opacity: 0.3; cursor: default; transform: none; }
   #pad .wide { font-size: 16px; }
-  #btnDel { grid-column: span 2; }
-  #pad #btnGo { grid-column: span 3; background: var(--accent); border-color: var(--accent); color: #fff; }
+  #pad #btnGo { background: var(--accent); border-color: var(--accent); color: #fff; }
 
   #status {
-    min-height: 46px; margin: 10px 0; padding: 11px 14px; border-radius: 8px;
+    margin: 8px 0 0; padding: 11px 14px; border-radius: 8px;
     border: 1px solid var(--border); background: var(--panel); font-size: 15px; color: var(--muted);
   }
+  #status:empty { display: none; }      /* 沒有訊息時不佔位置,讓猜過的紀錄可以多顯示幾行 */
   #status.ok { color: var(--ok); border-color: var(--ok); font-weight: 600; }
   #status.bad { color: var(--bad); border-color: var(--bad); }
 
-  #history { list-style: none; margin: 0 0 12px; padding: 0; }
+  #history { list-style: none; margin: 8px 0 12px; padding: 0; }
   #history li {
     display: flex; align-items: center; gap: 12px; padding: 9px 14px;
     border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums;
@@ -139,8 +140,8 @@
 
   <div id="pad">
     <button data-d="1">1</button><button data-d="2">2</button><button data-d="3">3</button><button data-d="4">4</button><button data-d="5">5</button>
+    <button id="btnDel" class="wide" aria-label="刪除">⌫</button>
     <button data-d="6">6</button><button data-d="7">7</button><button data-d="8">8</button><button data-d="9">9</button><button data-d="0">0</button>
-    <button id="btnDel" class="wide">⌫ 刪除</button>
     <button id="btnGo" class="wide">猜!</button>
   </div>
 
@@ -224,7 +225,7 @@
     setupEl.hidden = true; gameEl.hidden = false; lnkSetup.hidden = false;
     btnStart.textContent = '重新開始';
     render();
-    setStatus('我想好一組 ' + len + ' 位數字了,每位都不重複。開始猜吧!');
+    setStatus('');
   }
 
   function render() {
@@ -239,7 +240,7 @@
       b.disabled = won || input.indexOf(b.dataset.d) >= 0 || input.length >= len;
     });
     btnDel.disabled = won || input.length === 0;
-    btnGo.textContent = won ? '再玩一次' : '猜!';
+    btnGo.textContent = won ? '再玩' : '猜!';
     btnGo.disabled = !won && input.length !== len;
   }
 
@@ -278,8 +279,7 @@
       won = true;
       setStatus('✔ 答對了!答案是 ' + secret + ',共猜了 ' + tries + ' 次 🎉', 'ok');
     } else {
-      setStatus(input + ' → ' + r[0] + 'A' + r[1] + 'B');
-      input = '';
+      input = '';                // 結果已經列在下面的紀錄裡,不用再說一次
     }
     render();
   }
