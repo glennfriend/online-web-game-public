@@ -60,9 +60,14 @@
     justify-content: center;
     padding: 8px 8px calc(10px + env(safe-area-inset-bottom));
   }
-  /* 手機優先:寬度填滿螢幕。棋盤是直的長方形(高約為寬的 1.5 倍),寬度再受視窗高度限制,整盤不用捲動 */
+  /* 手機優先:寬度填滿螢幕,再受視窗高度限制,整盤不用捲動。
+     放大棋盤是直的長方形(高約為寬的 1.5 倍);十字棋盤是正方形 */
   main { width: 100%; max-width: min(460px, max(260px, calc((100vh - 130px) / 1.52))); }
-  @supports (height: 100dvh) { main { max-width: min(460px, max(260px, calc((100dvh - 130px) / 1.52))); } }
+  main.cross { max-width: min(460px, max(300px, calc(100vh - 170px))); }
+  @supports (height: 100dvh) {
+    main { max-width: min(460px, max(260px, calc((100dvh - 130px) / 1.52))); }
+    main.cross { max-width: min(460px, max(300px, calc(100dvh - 170px))); }
+  }
   header { display: flex; align-items: baseline; justify-content: space-between; height: 32px; }
   header a { color: var(--muted); text-decoration: none; font-size: 14px; }
   header a:hover { color: var(--accent); }
@@ -114,8 +119,16 @@
   .turnbar { fill: var(--amber); }
 
   #pieces { position: absolute; inset: 0; pointer-events: none; }
+  /* 切換棋盤畫法的按鈕:放在棋盤上本來就空著的地方(十字的右下角、放大棋盤中間的右側) */
+  #btnMode {
+    position: absolute; transform: translate(-50%, -50%); z-index: 7;
+    border: 1.5px solid var(--accent); background: var(--panel); color: var(--accent);
+    border-radius: 999px; padding: 0; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.1; cursor: pointer;
+    touch-action: manipulation; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+  #btnMode:active { transform: translate(-50%, -50%) scale(0.94); }
   .pc {
-    position: absolute; transform: translate(-50%, -50%); border-radius: 6px; border: 1px solid;
+    position: absolute; transform: translate(-50%, -50%); border-radius: 16%; border: 1px solid;
     display: flex; align-items: center; justify-content: center;
     transition: left var(--dur, 0.28s) cubic-bezier(0.25, 0.6, 0.3, 1), top var(--dur, 0.28s) cubic-bezier(0.25, 0.6, 0.3, 1),
                 width 0.28s, height 0.28s, opacity 0.25s, transform 0.25s;
@@ -214,6 +227,7 @@
     <div id="boardBox">
       <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
       <div id="pieces"></div>
+      <button id="btnMode" type="button"></button>
     </div>
     <div id="status" role="status" aria-live="polite"></div>
     <div class="actions">
@@ -231,18 +245,22 @@
     <div id="legend"></div>
     <h2>規則</h2>
     <ul>
-      <li><strong>隊伍</strong>:2 對 2。四家的陣地排成上下兩排,好讓手機的長畫面放得下大一點的棋。你在左下(淺色棋),<strong>右上綠色是隊友</strong>,右下紅色和左上橘色是敵人,三家都是電腦。輪流順序是 你 → 紅 → 隊友 → 橘。</li>
-      <li><strong>中間</strong>:兩排陣地之間的九個點就是原本十字棋盤中央的九宮,連接方式一模一樣,只是排成菱形。<span style="color:#1d9e75">綠線</span>是你和隊友之間的三條鐵路,<span style="color:#d85a30">橘紅線</span>是兩個敵人之間的三條;沿著同一個顏色可以一路直走,換顏色就是轉彎(只有工兵可以)。<span style="color:#378add">藍線</span>是相鄰兩家前線角落之間的直通鐵路。</li>
+      <li><strong>隊伍</strong>:2 對 2。你是淺色棋,<strong>綠色是隊友</strong>,紅色和橘色是敵人,三家都是電腦。輪流順序是 你 → 紅 → 隊友 → 橘。</li>
+      <li><strong>兩種棋盤</strong>:同一盤棋有兩種畫法,按棋盤上的圓形按鈕隨時切換,棋子會滑到對應的位置。連接方式完全一樣。
+        <strong>十字</strong>是原本的樣子:你在下、隊友在對面、橘在左、紅在右,鐵路都是直線,但手機上棋子比較小。
+        <strong>放大</strong>把四家排成上下兩排(你在左下、隊友在右上),棋子大很多,中間的九宮排成菱形。</li>
+      <li><strong>鐵路的顏色</strong>(兩種棋盤一樣):<span style="color:#1d9e75">綠線</span>是你和隊友之間的三條,<span style="color:#d85a30">橘紅線</span>是兩個敵人之間的三條;沿著同一個顏色可以一路直走,換顏色就是轉彎(只有工兵可以)。<span style="color:#378add">藍線</span>是相鄰兩家的側邊鐵路,整條藍線可以一路走到鄰家。</li>
       <li><strong>目標</strong>:奪下兩個敵人的軍旗。軍旗被奪(或輪到時沒有棋能動)的那一家出局,棋子全部拿掉;兩個敵人都出局就贏。你出局後隊友還會繼續打。</li>
       <li><strong>布陣</strong>:開始前先排好自己的 25 顆棋。點兩顆棋就會交換位置(不能交換的棋會變淡);也可以按「隨機排列」。軍旗只能放大本營,地雷只能放最後兩排,炸彈不能放第一排,行營(圓圈)一開始要空著。</li>
       <li><strong>看不到別人的棋</strong>:包含隊友的。兩顆棋相碰時由電腦當裁判,攻方輸了會標「敗」、同歸於盡標「同」;攻方贏了不標記,贏的棋會直接站在那一格。</li>
       <li><strong>大小</strong>:司令 &gt; 軍長 &gt; 師長 &gt; 旅長 &gt; 團長 &gt; 營長 &gt; 連長 &gt; 排長 &gt; 工兵。大吃小,一樣大同歸於盡。不能吃隊友的棋。</li>
       <li><strong>炸彈</strong>:碰到任何棋都同歸於盡。<strong>地雷</strong>:不能動,撞上來的棋會陣亡,只有工兵能挖掉它(炸彈則同歸於盡)。<strong>軍旗</strong>:不能動。</li>
-      <li><strong>走法</strong>:一般一次走一格。在鐵路(粗線)上可以沿著同一條線走很多格,不能越過別的棋;藍線接著兩家的側邊鐵路,算同一條線,可以直接走過去;工兵在鐵路上可以任意轉彎。</li>
+      <li><strong>走法</strong>:一般一次走一格。在鐵路(粗線)上可以沿著同一條線走很多格,不能越過別的棋;藍線算同一條線,可以直接走到鄰家;工兵在鐵路上可以任意轉彎。</li>
       <li><strong>行營</strong>(圓圈):在裡面的棋不會被攻擊。<strong>大本營</strong>:棋放進去就不能再動。</li>
       <li><strong>怎麼點</strong>:點棋不用點得很準,會自動選最靠近手指的那一顆;選了棋之後,綠點是可以走的地方、紅框是可以攻擊的棋,一樣點附近就可以。</li>
       <li><strong>你的筆記</strong>:你的棋和敵人交手後,電腦會幫你把推得出來的事記在那顆敵棋上。淡淡的圖示加右上角的「+」表示「至少是這個等級」(例如你的團長撞上去輸了,對方就會標成「旅長 +」);標「?」表示也可能是地雷(它從沒動過);圖示不淡、沒有記號表示已經確定。點那顆棋,下方會用文字說明。隊友和別人交手的結果你看不到是什麼棋,所以不會記。</li>
       <li>司令陣亡時,那一家的軍旗會亮出來。連續很久沒有交手會判和局。</li>
+      <li>棋局會自動存起來,關掉再打開可以接著下;要放棄這一局就按右上角的「重來」。</li>
     </ul>
   </details>
 </main>
@@ -260,33 +278,43 @@
 
   /*
    * ---------- 棋盤的座標 ----------
-   * 引擎裡的棋盤是十字形;畫面上把四個陣地排成 2×2(上排朝下、下排朝上),九宮壓扁放在中間。
-   * 連接關係完全不變,只是換個畫法,所以這裡只負責「每個位置畫在哪裡」。
-   *   左下 = 你(0)   右下 = 紅(1)   右上 = 隊友(2)   左上 = 橘(3)
-   * 每一格都是邊長 S 的正方形;中間那一帶高 BAND。
+   * 引擎只管「哪些位置相通」;這裡決定每個位置畫在哪裡。有兩種畫法,連接關係完全一樣:
+   *   cross 十字:原本的樣子,17×17 的格線,你在下、隊友在上、橘在左、紅在右。
+   *   big   放大:四個陣地排成 2×2(上排朝下、下排朝上),九宮排成菱形放在中間,手機上棋子大很多。
+   *           左下 = 你(0)   右下 = 紅(1)   右上 = 隊友(2)   左上 = 橘(3)
+   * 每一格都是邊長 S 的正方形。
    */
-  var M = 3, S = 36, BAND = S * 3.2;
-  var W = M * 2 + S * 10, H = M * 2 + S * 12 + BAND;
-  var Y_TOP = M + S * 6, Y_BOT = Y_TOP + BAND;                 // 中間那一帶的上緣、下緣
-  // 九宮的九個點(用引擎格線的「列,行」當索引)畫在哪裡:[x(格), 由下往上第幾層(0~4)]
+  var M = 3, S = 36, BAND = S * 3.2;                           // BAND:放大棋盤中間那一帶的高度
+  var mode = 'cross', W = 0, H = 0, Y_TOP = 0, Y_BOT = 0, px = [], py = [];
+  // 放大棋盤裡九宮的九個點(用引擎格線的「列,行」當索引)畫在哪裡:[x(格), 由下往上第幾層(0~4)]
   // 排成菱形格:「你 ↔ 隊友」的三條鐵路是往右上的平行斜線,「橘 ↔ 紅」的三條是往右下的平行斜線,
   // 九個點就是它們的交叉點。這樣同一條鐵路在中間是一條直線,換方向才是轉彎。
   var HUB = {
     '10,10': [5, 0], '10,8': [4, 1], '8,10': [6, 1], '10,6': [3, 2], '8,8': [5, 2], '6,10': [7, 2],
     '8,6': [4, 3], '6,8': [6, 3], '6,6': [5, 4]
   };
-  var px = [], py = [], i;
-  for (i = 0; i < N; i++) {
-    var c = cells[i];
-    if (c.owner < 0) {
-      var h = HUB[c.R + ',' + c.C];
-      px.push(M + h[0] * S);
-      py.push(Y_BOT + S / 2 - (1.05 + h[1] * 0.525) * S);
-    } else {
-      // 每一家從自己的方向看,lc = 0 是左手邊;上排的兩家面朝下,所以左右要反過來
-      var col = c.owner === 0 ? c.lc : c.owner === 1 ? 5 + c.lc : c.owner === 2 ? 9 - c.lc : 4 - c.lc;
-      px.push(M + (col + 0.5) * S);
-      py.push(c.owner <= 1 ? Y_BOT + (c.lr + 0.5) * S : Y_TOP - (c.lr + 0.5) * S);
+  function layoutBoard() {
+    px = []; py = [];
+    var i, c;
+    if (mode === 'cross') {
+      W = H = M * 2 + S * 17;
+      for (i = 0; i < N; i++) { c = cells[i]; px.push(M + (c.C + 0.5) * S); py.push(M + (c.R + 0.5) * S); }
+      return;
+    }
+    W = M * 2 + S * 10; H = M * 2 + S * 12 + BAND;
+    Y_TOP = M + S * 6; Y_BOT = Y_TOP + BAND;                   // 中間那一帶的上緣、下緣
+    for (i = 0; i < N; i++) {
+      c = cells[i];
+      if (c.owner < 0) {
+        var h = HUB[c.R + ',' + c.C];
+        px.push(M + h[0] * S);
+        py.push(Y_BOT + S / 2 - (1.05 + h[1] * 0.525) * S);
+      } else {
+        // 每一家從自己的方向看,lc = 0 是左手邊;上排的兩家面朝下,所以左右要反過來
+        var col = c.owner === 0 ? c.lc : c.owner === 1 ? 5 + c.lc : c.owner === 2 ? 9 - c.lc : 4 - c.lc;
+        px.push(M + (col + 0.5) * S);
+        py.push(c.owner <= 1 ? Y_BOT + (c.lr + 0.5) * S : Y_TOP - (c.lr + 0.5) * S);
+      }
     }
   }
   function X(p) { return px[p]; }
@@ -319,6 +347,34 @@
     if (saved && J.validLayout(0, saved)) layout = saved;
   } catch (e) { /* 沒有 localStorage 也能玩 */ }
   if (!layout) layout = J.randomLayout(0);
+
+  /* ---------- 存檔:進行中的棋局記下來,重新進來可以接著玩 ---------- */
+  var SAVE_KEY = 'junqi4.game';
+  function save() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ state: state, personas: personas, notes: notes })); } catch (e) { /* 存不了就算了 */ }
+  }
+  function forget() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 忽略 */ }
+  }
+  /** 把上次沒下完的棋局接回來;沒有(或存檔壞了)回傳 false */
+  function restore() {
+    var g;
+    try { g = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return false; }
+    var st = g && g.state;
+    if (!st || st.over || !Array.isArray(st.board) || st.board.length !== N || !Array.isArray(st.alive) ||
+        !Array.isArray(g.personas) || !(st.turn >= 0 && st.turn <= 3)) return false;
+    for (var k = 1; k <= 3; k++) if (!J.PERSONAS[g.personas[k]]) return false;
+    gen++;
+    state = st; personas = g.personas; notes = g.notes || {};
+    state.personas = personas;
+    for (k = 1; k <= 3; k++) WHO[k] = SEAT[k] + J.PERSONAS[personas[k]].name;
+    sel = -1; dests = []; lastEv = null; busy = false;
+    $('setup').hidden = true; $('game').hidden = false; $('lnkRestart').hidden = false; $('restartRow').hidden = true;
+    $('btnAgain').hidden = true;
+    buildBoard();
+    next('接著上次的棋局。');
+    return true;
+  }
 
   function later(fn, ms) {
     var g = gen;
@@ -365,27 +421,48 @@
   }
 
   /* ---------- 畫棋盤 ---------- */
-  function buildBoard() {
+  function buildBoard(keepPieces) {
+    var cross = mode === 'cross';
     board.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     while (board.firstChild) board.removeChild(board.firstChild);
-    el('rect', { 'class': 'felt', x: 0.5, y: 0.5, width: W - 1, height: H - 1, rx: 6 }, board);
-    // 左右兩家的陣地緊貼著,但只有前線角落相通:中間畫一道縫
-    el('line', { 'class': 'gap', x1: W / 2, y1: 0, x2: W / 2, y2: Y_TOP - S }, board);
-    el('line', { 'class': 'gap', x1: W / 2, y1: Y_BOT + S, x2: W / 2, y2: H }, board);
-    var p, seen = {};
-    // 鐵路(記下來,等一下公路就不重畫)
-    var gRoad = el('g', {}, board), gRail = el('g', {}, board);
+    if (cross) {
+      // 十字形的底
+      var x0 = M + S * 6 - 2, x1 = M + S * 11 + 2;
+      el('path', { 'class': 'felt', d: 'M' + x0 + ' 1H' + x1 + 'V' + x0 + 'H' + (W - 1) + 'V' + x1 + 'H' + x1 + 'V' + (H - 1) + 'H' + x0 + 'V' + x1 + 'H1V' + x0 + 'H' + x0 + 'Z' }, board);
+    } else {
+      el('rect', { 'class': 'felt', x: 0.5, y: 0.5, width: W - 1, height: H - 1, rx: 6 }, board);
+      // 左右兩家的陣地緊貼著,但只有前線角落相通:中間畫一道縫
+      el('line', { 'class': 'gap', x1: W / 2, y1: 0, x2: W / 2, y2: Y_TOP - S }, board);
+      el('line', { 'class': 'gap', x1: W / 2, y1: Y_BOT + S, x2: W / 2, y2: H }, board);
+    }
+    var p, seen = {}, color = {};
+    function keyOf(a, b) { return Math.min(a, b) + '-' + Math.max(a, b); }
+    // 分顏色(兩種棋盤用同一套,切換時才對得起來):
+    //   引擎的第 14~17 條線是相鄰兩家的側邊鐵路連成的一整條(原本的彎道)→ 整條藍色
+    //   第 8~13 條穿過九宮,直的和橫的交錯 → 九宮裡那一段分成綠、橘紅兩組
     J.lines.forEach(function (ids, idx) {
       for (var j = 1; j < ids.length; j++) {
-        var a = ids[j - 1], b = ids[j], key = Math.min(a, b) + '-' + Math.max(a, b);
+        var a = ids[j - 1], b = ids[j], k = keyOf(a, b);
+        if (idx >= 14) color[k] = ' k';
+        else if (idx >= 8 && !color[k] && (cells[a].owner < 0 || cells[b].owner < 0)) color[k] = idx % 2 === 0 ? ' v' : ' h';
+      }
+    });
+    // 鐵路(記下來,等一下公路就不重畫)
+    var gRoad = el('g', {}, board), gRail = el('g', {}, board);
+    J.lines.forEach(function (ids) {
+      for (var j = 1; j < ids.length; j++) {
+        var a = ids[j - 1], b = ids[j], key = keyOf(a, b);
         if (seen[key]) continue;
         seen[key] = 1;
-        // 分顏色:穿過中間的六條(引擎裡第 8~13 條線,直的和橫的交錯)分成兩組;相鄰兩家之間的直通鐵路另一色
-        var rail = 'rail';
-        if (cells[a].owner < 0 || cells[b].owner < 0) rail += idx % 2 === 0 ? ' v' : ' h';
-        else if (cells[a].owner !== cells[b].owner) rail += ' k';
-        if (cells[a].owner >= 0 && cells[b].owner >= 0 && cells[a].owner !== cells[b].owner && Y(a) === Y(b)) {
-          // 左右相鄰兩家的前線角落:畫成往中間凸的小彎,免得看起來像兩家的前線連成一條直線
+        var rail = 'rail' + (color[key] || '');
+        var corner = cells[a].owner >= 0 && cells[b].owner >= 0 && cells[a].owner !== cells[b].owner;   // 跨到鄰家的那一段
+        if (corner && cross) {
+          // 十字:彎道,用外側的角當控制點畫弧線
+          var cxp = Math.abs(cells[a].C - 8) > Math.abs(cells[b].C - 8) ? X(a) : X(b);
+          var cyp = Math.abs(cells[a].R - 8) > Math.abs(cells[b].R - 8) ? Y(a) : Y(b);
+          el('path', { 'class': rail, d: 'M' + X(a) + ' ' + Y(a) + 'Q' + cxp + ' ' + cyp + ' ' + X(b) + ' ' + Y(b) }, gRail);
+        } else if (corner && Y(a) === Y(b)) {
+          // 放大:左右相鄰兩家的前線角落,畫成往中間凸的小彎,免得看起來像兩家的前線連成一條直線
           var bend = Y(a) + (Y(a) < Y_TOP ? 1 : -1) * S * 0.62;
           el('path', { 'class': rail, d: 'M' + X(a) + ' ' + Y(a) + 'Q' + (X(a) + X(b)) / 2 + ' ' + (bend * 2 - Y(a)) + ' ' + X(b) + ' ' + Y(b) }, gRail);
         } else el('line', { 'class': rail, x1: X(a), y1: Y(a), x2: X(b), y2: Y(b) }, gRail);
@@ -403,8 +480,23 @@
         style: J.isHQ(p) ? 'stroke-width:2.6' : '' }, board);
     }
     layerMarks = el('g', {}, board);
-    piecesEl.innerHTML = '';
-    nodes = {};
+    if (!keepPieces) { piecesEl.innerHTML = ''; nodes = {}; }
+    // 切換按鈕:放在棋盤上空著的地方,上面寫的是「按了會變成哪一種」
+    var btn = $('btnMode'), bx = cross ? W - S * 3 : M + S * 8.45, by = cross ? H - S * 3 : (Y_TOP + Y_BOT) / 2;
+    var bsize = cross ? S * 3.4 : S * 1.3;
+    btn.style.left = (bx / W * 100) + '%'; btn.style.top = (by / H * 100) + '%';
+    btn.style.width = (bsize / W * 100) + '%'; btn.style.height = (bsize / H * 100) + '%';
+    btn.textContent = cross ? '放大' : '十字';
+    btn.setAttribute('aria-label', cross ? '切換成放大棋盤' : '切換成十字棋盤');
+  }
+
+  /** 換一種棋盤畫法:棋子留在原本的元素上,所以會自己滑到新位置 */
+  function setMode(m, remember) {
+    mode = m === 'cross' ? 'cross' : 'big';
+    document.querySelector('main').classList.toggle('cross', mode === 'cross');
+    if (remember) { try { localStorage.setItem('junqi4.view', mode); } catch (e) { /* 忽略 */ } }
+    layoutBoard();
+    if (state && !$('game').hidden) { buildBoard(true); render(); }
   }
 
   /* ---------- 畫棋子與記號 ---------- */
@@ -515,8 +607,12 @@
     });
     // 輪到誰:那一家陣地外側的橘色橫條
     if (!state.over) {
-      var t = state.turn;
-      el('rect', { 'class': 'turnbar', x: M + (t === 0 || t === 3 ? 0 : S * 5) + 4, y: t <= 1 ? H - 3 : 0, width: S * 5 - 8, height: 3, rx: 1.5 }, layerMarks);
+      var t = state.turn, bar;
+      if (mode !== 'cross') bar = { x: M + (t === 0 || t === 3 ? 0 : S * 5) + 4, y: t <= 1 ? H - 3 : 0, width: S * 5 - 8, height: 3 };
+      else if (t === 0 || t === 2) bar = { x: M + S * 6 + 4, y: t === 0 ? H - 3 : 0, width: S * 5 - 8, height: 3 };
+      else bar = { x: t === 1 ? W - 3 : 0, y: M + S * 6 + 4, width: 3, height: S * 5 - 8 };
+      bar['class'] = 'turnbar'; bar.rx = 1.5;
+      el('rect', bar, layerMarks);
     }
   }
 
@@ -560,6 +656,7 @@
     $('btnAgain').hidden = true;
     buildBoard();
     render();
+    save();
     setStatus('輪到你:點一顆自己的棋。');
   }
 
@@ -611,6 +708,7 @@
     var ev = J.move(state, from, to);
     lastEv = ev;
     learn(ev);
+    if (state.over) forget(); else save();
     // 先把棋滑過去,再顯示結果
     renderMarks();
     Array.prototype.forEach.call(piecesEl.querySelectorAll('.pc'), function (n) { n.classList.remove('sel', 'arrived', 'dim'); });
@@ -695,6 +793,7 @@
   });
 
   $('btnAgain').addEventListener('click', showSetup);
+  $('btnMode').addEventListener('click', function () { setMode(mode === 'cross' ? 'big' : 'cross', true); });
 
   // 隱藏功能:按 o 開關面板
   document.addEventListener('keydown', function (ev) {
@@ -708,7 +807,7 @@
     if (state && !$('game').hidden) render();
   });
   $('lnkRestart').addEventListener('click', function (ev) { ev.preventDefault(); $('restartRow').hidden = !$('restartRow').hidden; });
-  $('btnRestart').addEventListener('click', showSetup);
+  $('btnRestart').addEventListener('click', function () { forget(); showSetup(); });
 
   // 玩法說明裡的圖示對照
   (function () {
@@ -719,7 +818,12 @@
     $('legend').innerHTML = html;
   })();
 
-  showSetup();
+  // 起始的棋盤畫法:記得上次選的;第一次來,窄螢幕(手機)用放大、寬螢幕用十字
+  var view = null;
+  try { view = localStorage.getItem('junqi4.view'); } catch (e) { /* 忽略 */ }
+  if (view !== 'cross' && view !== 'big') view = window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 'big' : 'cross';
+  setMode(view, false);
+  if (!restore()) showSetup();
 })();
 </script>
 <script>
