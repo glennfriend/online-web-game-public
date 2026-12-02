@@ -100,6 +100,16 @@
     aspect-ratio: 1.12; display: flex; align-items: center; justify-content: center;
   }
   .camp::after { content: ''; width: 56%; aspect-ratio: 1; border-radius: 50%; background: var(--spot); border: 1.5px solid var(--spot-line); }
+  /* 選地圖 */
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .seg button {
+    border: 0; background: transparent; color: var(--ink);
+    flex: 1; padding: 0; min-height: 40px; font: inherit; font-size: 15px; cursor: pointer;
+    border-right: 1px solid var(--border); white-space: nowrap; touch-action: manipulation;
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  #mapNote { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 6px 2px 10px; min-height: 39px; }
   #setupHint { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; margin: 0 2px 4px; }
 
   /* ---------- 對戰:四個陣地排成 2×2,中間是壓扁的九宮 ---------- */
@@ -209,6 +219,11 @@
 
   <!-- 布陣 -->
   <div id="setup">
+    <div class="seg" id="mapSeg">
+      <button data-map="classic">經典十字</button>
+      <button data-map="grid">直線棋盤</button>
+    </div>
+    <div id="mapNote"></div>
     <div id="setupHint"><span>↑ 前線(面向中央)</span><span>最後一排有粗框的是大本營</span></div>
     <div id="setupGrid"></div>
     <div id="setupStatus" style="min-height:22px;margin:8px 2px;font-size:14px;line-height:22px;color:var(--muted)"></div>
@@ -246,16 +261,22 @@
     <h2>規則</h2>
     <ul>
       <li><strong>隊伍</strong>:2 對 2。你是淺色棋,<strong>綠色是隊友</strong>,紅色和橘色是敵人,三家都是電腦。輪流順序是 你 → 紅 → 隊友 → 橘。</li>
-      <li><strong>兩種棋盤</strong>:同一盤棋有兩種畫法,按棋盤上的圓形按鈕隨時切換,棋子會滑到對應的位置。連接方式完全一樣。
-        <strong>十字</strong>是原本的樣子:你在下、隊友在對面、橘在左、紅在右,鐵路都是直線,但手機上棋子比較小。
-        <strong>放大</strong>把四家排成上下兩排(你在左下、隊友在右上),棋子大很多,中間的九宮排成菱形。</li>
-      <li><strong>鐵路的顏色</strong>(兩種棋盤一樣):<span style="color:#1d9e75">綠線</span>是你和隊友之間的三條,<span style="color:#d85a30">橘紅線</span>是兩個敵人之間的三條;沿著同一個顏色可以一路直走,換顏色就是轉彎(只有工兵可以)。<span style="color:#378add">藍線</span>是相鄰兩家的側邊鐵路,整條藍線可以一路走到鄰家。</li>
+      <li><strong>兩種地圖</strong>:開始前在布陣畫面上方選一種,四家的陣地和所有棋子規則都一樣,只差中間怎麼相通。
+        <ul>
+          <li><strong>經典十字</strong>:標準的四國軍棋。隊友在你對面,中間是九宮,相鄰兩家的側邊鐵路用彎道相連。
+            同一盤棋有兩種畫法,按棋盤上的圓形按鈕隨時切換,棋子會滑到對應的位置:<strong>十字</strong>是原本的樣子,鐵路都是直線,但手機上棋子比較小;<strong>放大</strong>把四家排成上下兩排,棋子大很多,中間的九宮排成菱形。
+            鐵路有顏色:<span style="color:#1d9e75">綠線</span>是你和隊友之間的三條,<span style="color:#d85a30">橘紅線</span>是兩個敵人之間的三條,沿著同一個顏色可以一路直走,換顏色就是轉彎(只有工兵可以);<span style="color:#378add">藍線</span>是相鄰兩家的側邊鐵路,整條藍線可以一路走到鄰家。</li>
+          <li><strong>直線棋盤</strong>:為手機設計的新地圖,棋子大,鐵路全部橫平豎直。你在左下、紅在右下、隊友在右上、橘在左上。
+            你陣地的左、中、右三條鐵路直通正上方的橘(紅的三條直通隊友);你的前線和紅的前線連成一條(上排的橘和隊友也是);
+            中間有三條橫的鐵路把六條直線串起來,是四家共用的調度線。兩個敵人都是一步直線可到,要支援隊友得先上橫線、再橫移、再進去。沒有彎道,轉彎一律只有工兵可以。</li>
+        </ul>
+      </li>
       <li><strong>目標</strong>:奪下兩個敵人的軍旗。軍旗被奪(或輪到時沒有棋能動)的那一家出局,棋子全部拿掉;兩個敵人都出局就贏。你出局後隊友還會繼續打。</li>
       <li><strong>布陣</strong>:開始前先排好自己的 25 顆棋。點兩顆棋就會交換位置(不能交換的棋會變淡);也可以按「隨機排列」。軍旗只能放大本營,地雷只能放最後兩排,炸彈不能放第一排,行營(圓圈)一開始要空著。</li>
       <li><strong>看不到別人的棋</strong>:包含隊友的。兩顆棋相碰時由電腦當裁判,攻方輸了會標「敗」、同歸於盡標「同」;攻方贏了不標記,贏的棋會直接站在那一格。</li>
       <li><strong>大小</strong>:司令 &gt; 軍長 &gt; 師長 &gt; 旅長 &gt; 團長 &gt; 營長 &gt; 連長 &gt; 排長 &gt; 工兵。大吃小,一樣大同歸於盡。不能吃隊友的棋。</li>
       <li><strong>炸彈</strong>:碰到任何棋都同歸於盡。<strong>地雷</strong>:不能動,撞上來的棋會陣亡,只有工兵能挖掉它(炸彈則同歸於盡)。<strong>軍旗</strong>:不能動。</li>
-      <li><strong>走法</strong>:一般一次走一格。在鐵路(粗線)上可以沿著同一條線走很多格,不能越過別的棋;藍線算同一條線,可以直接走到鄰家;工兵在鐵路上可以任意轉彎。</li>
+      <li><strong>走法</strong>:一般一次走一格。在鐵路(粗線)上可以沿著同一條線走很多格,不能越過別的棋;經典十字裡的藍線(彎道)算同一條線,可以直接走到鄰家;工兵在鐵路上可以任意轉彎。</li>
       <li><strong>行營</strong>(圓圈):在裡面的棋不會被攻擊。<strong>大本營</strong>:棋放進去就不能再動。</li>
       <li><strong>怎麼點</strong>:點棋不用點得很準,會自動選最靠近手指的那一顆;選了棋之後,綠點是可以走的地方、紅框是可以攻擊的棋,一樣點附近就可以。</li>
       <li><strong>你的筆記</strong>:你的棋和敵人交手後,電腦會幫你把推得出來的事記在那顆敵棋上。淡淡的圖示加右上角的「+」表示「至少是這個等級」(例如你的團長撞上去輸了,對方就會標成「旅長 +」);標「?」表示也可能是地雷(它從沒動過);圖示不淡、沒有記號表示已經確定。點那顆棋,下方會用文字說明。隊友和別人交手的結果你看不到是什麼棋,所以不會記。</li>
@@ -270,6 +291,12 @@
 (function () {
   'use strict';
   var J = Junqi4, cells = J.cells, N = J.N;
+  var mapId = 'classic';        // 這一盤用的地圖:classic 經典十字 / grid 直線棋盤
+  var pickMap = 'classic';      // 布陣畫面上選的地圖,按「開始」才生效
+  function useMap(id) {
+    mapId = id === 'grid' ? 'grid' : 'classic';
+    J = Junqi4.maps[mapId]; cells = J.cells; N = J.N;
+  }
   var SVGNS = 'http://www.w3.org/2000/svg';
   var $ = function (id) { return document.getElementById(id); };
   var SEAT = ['你', '紅', '隊友', '橘'];
@@ -296,8 +323,11 @@
   function layoutBoard() {
     px = []; py = [];
     var i, c;
-    if (mode === 'cross') {
-      W = H = M * 2 + S * 17;
+    if (mapId === 'grid' || mode === 'cross') {
+      // 直線棋盤(15 列 × 10 行)和十字(17 × 17)都是照引擎的格線原樣畫
+      var cols = mapId === 'grid' ? 10 : 17, rows = mapId === 'grid' ? 15 : 17;
+      W = M * 2 + S * cols; H = M * 2 + S * rows;
+      Y_TOP = M + S * 6; Y_BOT = M + S * 9;                    // 直線棋盤中間那三排的上緣、下緣
       for (i = 0; i < N; i++) { c = cells[i]; px.push(M + (c.C + 0.5) * S); py.push(M + (c.R + 0.5) * S); }
       return;
     }
@@ -351,7 +381,7 @@
   /* ---------- 存檔:進行中的棋局記下來,重新進來可以接著玩 ---------- */
   var SAVE_KEY = 'junqi4.game';
   function save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ state: state, personas: personas, notes: notes })); } catch (e) { /* 存不了就算了 */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ map: mapId, state: state, personas: personas, notes: notes })); } catch (e) { /* 存不了就算了 */ }
   }
   function forget() {
     try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 忽略 */ }
@@ -361,7 +391,9 @@
     var g;
     try { g = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return false; }
     var st = g && g.state;
-    if (!st || st.over || !Array.isArray(st.board) || st.board.length !== N || !Array.isArray(st.alive) ||
+    if (!st) return false;
+    useMap(g.map);
+    if (st.over || !Array.isArray(st.board) || st.board.length !== N || !Array.isArray(st.alive) ||
         !Array.isArray(g.personas) || !(st.turn >= 0 && st.turn <= 3)) return false;
     for (var k = 1; k <= 3; k++) if (!J.PERSONAS[g.personas[k]]) return false;
     gen++;
@@ -371,6 +403,8 @@
     sel = -1; dests = []; lastEv = null; busy = false;
     $('setup').hidden = true; $('game').hidden = false; $('lnkRestart').hidden = false; $('restartRow').hidden = true;
     $('btnAgain').hidden = true;
+    pickMap = mapId;
+    setMode(mode, false);
     buildBoard();
     next('接著上次的棋局。');
     return true;
@@ -413,16 +447,35 @@
   $('btnRandom').addEventListener('click', function () { layout = J.randomLayout(0); setupSel = -1; renderSetup(); });
   $('btnStart').addEventListener('click', startGame);
 
+  var MAP_NOTE = {
+    classic: '標準的四國軍棋:隊友在對面,中間是九宮。可以隨時切換「十字 / 放大」兩種畫法。',
+    grid: '為手機設計的新地圖:棋子大,鐵路全部橫平豎直。兩個敵人在你的正上方和右邊,隊友在右上。'
+  };
+  function syncMapSeg() {
+    Array.prototype.forEach.call(document.querySelectorAll('#mapSeg button'), function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.map === pickMap));
+    });
+    $('mapNote').textContent = MAP_NOTE[pickMap];
+  }
+  $('mapSeg').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button');
+    if (!b) return;
+    pickMap = b.dataset.map === 'grid' ? 'grid' : 'classic';
+    try { localStorage.setItem('junqi4.map', pickMap); } catch (e) { /* 忽略 */ }
+    syncMapSeg();
+  });
+
   function showSetup() {
     gen++;
     setupSel = -1;
+    syncMapSeg();
     $('setup').hidden = false; $('game').hidden = true; $('lnkRestart').hidden = true; $('restartRow').hidden = true;
     renderSetup();
   }
 
   /* ---------- 畫棋盤 ---------- */
   function buildBoard(keepPieces) {
-    var cross = mode === 'cross';
+    var grid = mapId === 'grid', cross = !grid && mode === 'cross';
     board.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     while (board.firstChild) board.removeChild(board.firstChild);
     if (cross) {
@@ -440,7 +493,7 @@
     // 分顏色(兩種棋盤用同一套,切換時才對得起來):
     //   引擎的第 14~17 條線是相鄰兩家的側邊鐵路連成的一整條(原本的彎道)→ 整條藍色
     //   第 8~13 條穿過九宮,直的和橫的交錯 → 九宮裡那一段分成綠、橘紅兩組
-    J.lines.forEach(function (ids, idx) {
+    if (!grid) J.lines.forEach(function (ids, idx) {
       for (var j = 1; j < ids.length; j++) {
         var a = ids[j - 1], b = ids[j], k = keyOf(a, b);
         if (idx >= 14) color[k] = ' k';
@@ -461,7 +514,7 @@
           var cxp = Math.abs(cells[a].C - 8) > Math.abs(cells[b].C - 8) ? X(a) : X(b);
           var cyp = Math.abs(cells[a].R - 8) > Math.abs(cells[b].R - 8) ? Y(a) : Y(b);
           el('path', { 'class': rail, d: 'M' + X(a) + ' ' + Y(a) + 'Q' + cxp + ' ' + cyp + ' ' + X(b) + ' ' + Y(b) }, gRail);
-        } else if (corner && Y(a) === Y(b)) {
+        } else if (corner && !grid && Y(a) === Y(b)) {
           // 放大:左右相鄰兩家的前線角落,畫成往中間凸的小彎,免得看起來像兩家的前線連成一條直線
           var bend = Y(a) + (Y(a) < Y_TOP ? 1 : -1) * S * 0.62;
           el('path', { 'class': rail, d: 'M' + X(a) + ' ' + Y(a) + 'Q' + (X(a) + X(b)) / 2 + ' ' + (bend * 2 - Y(a)) + ' ' + X(b) + ' ' + Y(b) }, gRail);
@@ -488,12 +541,13 @@
     btn.style.width = (bsize / W * 100) + '%'; btn.style.height = (bsize / H * 100) + '%';
     btn.textContent = cross ? '放大' : '十字';
     btn.setAttribute('aria-label', cross ? '切換成放大棋盤' : '切換成十字棋盤');
+    btn.hidden = grid;                                         // 直線棋盤只有一種畫法
   }
 
   /** 換一種棋盤畫法:棋子留在原本的元素上,所以會自己滑到新位置 */
   function setMode(m, remember) {
     mode = m === 'cross' ? 'cross' : 'big';
-    document.querySelector('main').classList.toggle('cross', mode === 'cross');
+    document.querySelector('main').classList.toggle('cross', mapId !== 'grid' && mode === 'cross');
     if (remember) { try { localStorage.setItem('junqi4.view', mode); } catch (e) { /* 忽略 */ } }
     layoutBoard();
     if (state && !$('game').hidden) { buildBoard(true); render(); }
@@ -608,7 +662,7 @@
     // 輪到誰:那一家陣地外側的橘色橫條
     if (!state.over) {
       var t = state.turn, bar;
-      if (mode !== 'cross') bar = { x: M + (t === 0 || t === 3 ? 0 : S * 5) + 4, y: t <= 1 ? H - 3 : 0, width: S * 5 - 8, height: 3 };
+      if (mapId === 'grid' || mode !== 'cross') bar = { x: M + (t === 0 || t === 3 ? 0 : S * 5) + 4, y: t <= 1 ? H - 3 : 0, width: S * 5 - 8, height: 3 };
       else if (t === 0 || t === 2) bar = { x: M + S * 6 + 4, y: t === 0 ? H - 3 : 0, width: S * 5 - 8, height: 3 };
       else bar = { x: t === 1 ? W - 3 : 0, y: M + S * 6 + 4, width: 3, height: S * 5 - 8 };
       bar['class'] = 'turnbar'; bar.rx = 1.5;
@@ -642,6 +696,8 @@
   function startGame() {
     gen++;
     try { localStorage.setItem('junqi4.layout', JSON.stringify(layout)); } catch (e) {}
+    useMap(pickMap);
+    setMode(mode, false);
     var copy = {};
     for (var k in layout) copy[k] = layout[k];
     // 三個電腦各抽一種不同的性格
@@ -822,8 +878,9 @@
   var view = null;
   try { view = localStorage.getItem('junqi4.view'); } catch (e) { /* 忽略 */ }
   if (view !== 'cross' && view !== 'big') view = window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 'big' : 'cross';
+  try { if (localStorage.getItem('junqi4.map') === 'grid') pickMap = 'grid'; } catch (e) { /* 忽略 */ }
   setMode(view, false);
-  if (!restore()) showSetup();
+  if (!restore()) { useMap('classic'); showSetup(); }
 })();
 </script>
 <script>

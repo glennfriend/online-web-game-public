@@ -14,6 +14,16 @@
 (function (root) {
   'use strict';
 
+  /*
+   * 有兩種地圖,陣地(四家各 30 個位置)完全一樣,只差中間怎麼相通:
+   *   classic 經典:十字棋盤,中間是 3×3 的九宮,相鄰兩家的側邊鐵路用彎道相連。
+   *   grid    直線:四家排成上下兩排(下排左 = 0、下排右 = 1、上排右 = 2、上排左 = 3),畫在 15 列 × 10 行的格線上。
+   *           六條直的鐵路從下排直通上排,中間有三條橫的鐵路把它們串起來(共 18 個點),
+   *           左右相鄰兩家的前線連成一條。全部橫平豎直,沒有彎道。
+   * make(地圖) 會建出一整套棋盤和規則;位置編號在兩種地圖裡,四家陣地的部分是一樣的。
+   */
+  function make(MAP) {
+
   var G = 17;
   var BOMB = 10, MINE = 11, FLAG = 12;
   var NAMES = ['', '工兵', '排長', '連長', '營長', '團長', '旅長', '師長', '軍長', '司令', '炸彈', '地雷', '軍旗'];
@@ -26,7 +36,14 @@
   var N = 0;
 
   /** 玩家 k 的陣地裡,(lr, lc) 在格線上的位置 */
+  var XS = [0, 2, 4, 5, 7, 9];          // 直線地圖:有鐵路直通上下的那幾行
   function gridOf(k, lr, lc) {
+    if (MAP === 'grid') {
+      if (k === 0) return [9 + lr, lc];
+      if (k === 1) return [9 + lr, 5 + lc];
+      if (k === 2) return [5 - lr, 9 - lc];
+      return [5 - lr, 4 - lc];
+    }
     if (k === 0) return [11 + lr, 6 + lc];
     if (k === 2) return [5 - lr, 10 - lc];
     if (k === 1) return [10 - lc, 11 + lr];
@@ -44,7 +61,8 @@
       g = gridOf(k, lr, lc);
       addCell(g[0], g[1], k, lr, lc);
     }
-    for (r = 6; r <= 10; r += 2) for (c = 6; c <= 10; c += 2) addCell(r, c, -1, -1, -1);
+    if (MAP === 'grid') { for (r = 6; r <= 8; r++) XS.forEach(function (x) { addCell(r, x, -1, -1, -1); }); }
+    else for (r = 6; r <= 10; r += 2) for (c = 6; c <= 10; c += 2) addCell(r, c, -1, -1, -1);
     N = cells.length;
     for (p = 0; p < N; p++) { camp.push(0); hq.push(0); station.push(0); roadAdj.push([]); onLines.push([]); railAdj.push([]); }
 
@@ -65,14 +83,21 @@
         [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function (d) { link(P(k, x[0], x[1]), P(k, x[0] + d[0], x[1] + d[1])); });
       });
     }
-    // 九宮彼此相通;各家前線的第 0、2、4 行接到九宮
-    for (r = 6; r <= 10; r += 2) for (c = 6; c <= 10; c += 2) {
-      if (r < 10) link(at[r * G + c], at[(r + 2) * G + c]);
-      if (c < 10) link(at[r * G + c], at[r * G + c + 2]);
-    }
-    for (c = 6; c <= 10; c += 2) {
-      link(at[11 * G + c], at[10 * G + c]); link(at[5 * G + c], at[6 * G + c]);
-      link(at[c * G + 11], at[c * G + 10]); link(at[c * G + 5], at[c * G + 6]);
+    if (MAP === 'grid') {
+      // 直的:下排前線 → 中間三個點 → 上排前線;橫的:中間三條各自串起六個點;左右兩家的前線相連
+      XS.forEach(function (x) { for (r = 5; r < 9; r++) link(at[r * G + x], at[(r + 1) * G + x]); });
+      for (r = 6; r <= 8; r++) for (c = 0; c < XS.length - 1; c++) link(at[r * G + XS[c]], at[r * G + XS[c + 1]]);
+      link(at[9 * G + 4], at[9 * G + 5]); link(at[5 * G + 4], at[5 * G + 5]);
+    } else {
+      // 九宮彼此相通;各家前線的第 0、2、4 行接到九宮
+      for (r = 6; r <= 10; r += 2) for (c = 6; c <= 10; c += 2) {
+        if (r < 10) link(at[r * G + c], at[(r + 2) * G + c]);
+        if (c < 10) link(at[r * G + c], at[r * G + c + 2]);
+      }
+      for (c = 6; c <= 10; c += 2) {
+        link(at[11 * G + c], at[10 * G + c]); link(at[5 * G + c], at[6 * G + c]);
+        link(at[c * G + 11], at[c * G + 10]); link(at[c * G + 5], at[c * G + 6]);
+      }
     }
 
     // 鐵路:每一條「線」是一串位置,一般棋子只能沿著同一條線走(線可以包含彎道)
@@ -93,6 +118,16 @@
       var out = [], s = from <= to ? 1 : -1;
       for (var v = from; v !== to + s; v += s) out.push(vertical ? [v, fixed] : [fixed, v]);
       return out;
+    }
+    if (MAP === 'grid') {
+      line(seq(9, 0, 9, false)); line(seq(5, 0, 9, false));                   // 前線:左右兩家連成一條
+      for (k = 0; k < 4; k++) line([0, 1, 2, 3, 4].map(function (x) { return gridOf(k, 4, x); }));    // 後方那一條
+      [0, 4, 5, 9].forEach(function (x) {                                     // 陣地兩側的鐵路,直通對面
+        line(seq(x, 13, 9, true).concat([[8, x], [7, x], [6, x]], seq(x, 5, 1, true)));
+      });
+      [2, 7].forEach(function (x) { line([[9, x], [8, x], [7, x], [6, x], [5, x]]); });               // 前線中間那一行,直通對面的前線
+      [6, 7, 8].forEach(function (y) { line(XS.map(function (x) { return [y, x]; })); });             // 中間的三條橫線
+      return;
     }
     for (k = 0; k < 4; k++) {
       line([0, 1, 2, 3, 4].map(function (x) { return gridOf(k, 0, x); }));    // 前線
@@ -592,7 +627,7 @@
   }
 
   var api = {
-    G: G, N: N, NAMES: NAMES, COUNT: COUNT, BOMB: BOMB, MINE: MINE, FLAG: FLAG,
+    map: MAP, G: G, N: N, NAMES: NAMES, COUNT: COUNT, BOMB: BOMB, MINE: MINE, FLAG: FLAG,
     cells: cells, lines: lines, roadAdj: roadAdj, railAdj: railAdj,
     pos: P, team: team,
     isCamp: function (p) { return !!camp[p]; },
@@ -602,6 +637,12 @@
     canPlace: canPlace, randomLayout: randomLayout, validLayout: validLayout,
     newGame: newGame, legalMoves: legalMoves, battle: battle, move: move, chooseMove: chooseMove
   };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.Junqi4 = api;
+  return api;
+  }
+
+  // Junqi4 本身是經典地圖(舊的用法照常);Junqi4.maps 裡有兩種地圖各自的一整套
+  var main = make('classic');
+  main.maps = { classic: main, grid: make('grid') };
+  if (typeof module !== 'undefined' && module.exports) module.exports = main;
+  else root.Junqi4 = main;
 })(typeof self !== 'undefined' ? self : this);
