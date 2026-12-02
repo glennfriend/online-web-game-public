@@ -224,6 +224,7 @@
       <button data-map="grid">直線棋盤</button>
     </div>
     <div id="mapNote"></div>
+    <div class="actions" id="resumeRow" hidden style="margin-bottom:10px"><button id="btnResume" class="full">接著下這張地圖沒下完的棋</button></div>
     <div id="setupHint"><span>↑ 前線(面向中央)</span><span>最後一排有粗框的是大本營</span></div>
     <div id="setupGrid"></div>
     <div id="setupStatus" style="min-height:22px;margin:8px 2px;font-size:14px;line-height:22px;color:var(--muted)"></div>
@@ -236,7 +237,8 @@
   <!-- 對戰 -->
   <div id="game" hidden>
     <div class="actions" id="restartRow" hidden style="margin-bottom:8px">
-      <button id="btnRestart" class="primary full">確定重新布陣</button>
+      <button id="btnSwitch">換地圖(保留這盤)</button>
+      <button id="btnRestart" class="primary">放棄,重新布陣</button>
     </div>
     <div id="players"></div>
     <div id="boardBox">
@@ -261,7 +263,7 @@
     <h2>規則</h2>
     <ul>
       <li><strong>隊伍</strong>:2 對 2。你是淺色棋,<strong>綠色是隊友</strong>,紅色和橘色是敵人,三家都是電腦。輪流順序是 你 → 紅 → 隊友 → 橘。</li>
-      <li><strong>兩種地圖</strong>:開始前在布陣畫面上方選一種,四家的陣地和所有棋子規則都一樣,只差中間怎麼相通。
+      <li><strong>兩種地圖</strong>:開始前在布陣畫面上方選一種,四家的陣地和所有棋子規則都一樣,只差中間怎麼相通。兩張地圖各自記住自己的布陣和沒下完的棋局:按右上角「重來」裡的「換地圖」可以先去玩另一張,之後回來再接著下。
         <ul>
           <li><strong>經典十字</strong>:標準的四國軍棋。隊友在你對面,中間是九宮,相鄰兩家的側邊鐵路用彎道相連。
             同一盤棋有兩種畫法,按棋盤上的圓形按鈕隨時切換,棋子會滑到對應的位置:<strong>十字</strong>是原本的樣子,鐵路都是直線,但手機上棋子比較小;<strong>放大</strong>把四家排成上下兩排,棋子大很多,中間的九宮排成菱形。
@@ -372,27 +374,45 @@
   var nodes = {};               // 棋子 id → DOM
   var peek = false;             // 隱藏功能:看所有人的棋
 
-  try {
-    var saved = JSON.parse(localStorage.getItem('junqi4.layout') || 'null');
-    if (saved && J.validLayout(0, saved)) layout = saved;
-  } catch (e) { /* 沒有 localStorage 也能玩 */ }
-  if (!layout) layout = J.randomLayout(0);
+  var layouts = {};             // 兩張地圖玩法不同,布陣各記各的
+  ['classic', 'grid'].forEach(function (id) {
+    var saved = null;
+    try {
+      // 舊版只存一份(junqi4.layout),還沒各自存過的地圖先沿用它
+      saved = JSON.parse(localStorage.getItem('junqi4.layout.' + id) || localStorage.getItem('junqi4.layout') || 'null');
+    } catch (e) { /* 沒有 localStorage 也能玩 */ }
+    layouts[id] = saved && J.validLayout(0, saved) ? saved : J.randomLayout(0);
+  });
+  layout = layouts.classic;
 
   /* ---------- 存檔:進行中的棋局記下來,重新進來可以接著玩 ---------- */
-  var SAVE_KEY = 'junqi4.game';
+  var SAVE_KEY = 'junqi4.game';     // 每張地圖一份:junqi4.game.classic / junqi4.game.grid
+  try {                             // 舊版只有一份存檔,搬到它那張地圖底下
+    var old = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (old) {
+      localStorage.setItem(SAVE_KEY + '.' + (old.map === 'grid' ? 'grid' : 'classic'), JSON.stringify(old));
+      localStorage.removeItem(SAVE_KEY);
+    }
+  } catch (e) { /* 忽略 */ }
   function save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ map: mapId, state: state, personas: personas, notes: notes })); } catch (e) { /* 存不了就算了 */ }
+    try { localStorage.setItem(SAVE_KEY + '.' + mapId, JSON.stringify({ map: mapId, state: state, personas: personas, notes: notes })); } catch (e) { /* 存不了就算了 */ }
   }
   function forget() {
-    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 忽略 */ }
+    try { localStorage.removeItem(SAVE_KEY + '.' + mapId); } catch (e) { /* 忽略 */ }
+  }
+  function hasSave(id) {
+    try {
+      var g = JSON.parse(localStorage.getItem(SAVE_KEY + '.' + id) || 'null');
+      return !!(g && g.state && !g.state.over);
+    } catch (e) { return false; }
   }
   /** 把上次沒下完的棋局接回來;沒有(或存檔壞了)回傳 false */
-  function restore() {
+  function restore(id) {
     var g;
-    try { g = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return false; }
+    try { g = JSON.parse(localStorage.getItem(SAVE_KEY + '.' + id) || 'null'); } catch (e) { return false; }
     var st = g && g.state;
     if (!st) return false;
-    useMap(g.map);
+    useMap(id);
     if (st.over || !Array.isArray(st.board) || st.board.length !== N || !Array.isArray(st.alive) ||
         !Array.isArray(g.personas) || !(st.turn >= 0 && st.turn <= 3)) return false;
     for (var k = 1; k <= 3; k++) if (!J.PERSONAS[g.personas[k]]) return false;
@@ -404,6 +424,7 @@
     $('setup').hidden = true; $('game').hidden = false; $('lnkRestart').hidden = false; $('restartRow').hidden = true;
     $('btnAgain').hidden = true;
     pickMap = mapId;
+    try { localStorage.setItem('junqi4.map', pickMap); } catch (e) { /* 忽略 */ }
     setMode(mode, false);
     buildBoard();
     next('接著上次的棋局。');
@@ -444,7 +465,7 @@
     } else setupSel = p;
     renderSetup();
   });
-  $('btnRandom').addEventListener('click', function () { layout = J.randomLayout(0); setupSel = -1; renderSetup(); });
+  $('btnRandom').addEventListener('click', function () { layout = layouts[pickMap] = J.randomLayout(0); setupSel = -1; renderSetup(); });
   $('btnStart').addEventListener('click', startGame);
 
   var MAP_NOTE = {
@@ -456,18 +477,25 @@
       b.setAttribute('aria-pressed', String(b.dataset.map === pickMap));
     });
     $('mapNote').textContent = MAP_NOTE[pickMap];
+    $('resumeRow').hidden = !hasSave(pickMap);
   }
   $('mapSeg').addEventListener('click', function (ev) {
     var b = ev.target.closest('button');
     if (!b) return;
     pickMap = b.dataset.map === 'grid' ? 'grid' : 'classic';
     try { localStorage.setItem('junqi4.map', pickMap); } catch (e) { /* 忽略 */ }
+    layout = layouts[pickMap]; setupSel = -1;
     syncMapSeg();
+    renderSetup();
+  });
+  $('btnResume').addEventListener('click', function () {
+    if (!restore(pickMap)) { try { localStorage.removeItem(SAVE_KEY + '.' + pickMap); } catch (e) { /* 忽略 */ } useMap('classic'); showSetup(); }
   });
 
   function showSetup() {
     gen++;
     setupSel = -1;
+    layout = layouts[pickMap];
     syncMapSeg();
     $('setup').hidden = false; $('game').hidden = true; $('lnkRestart').hidden = true; $('restartRow').hidden = true;
     renderSetup();
@@ -695,7 +723,7 @@
   /* ---------- 流程 ---------- */
   function startGame() {
     gen++;
-    try { localStorage.setItem('junqi4.layout', JSON.stringify(layout)); } catch (e) {}
+    try { localStorage.setItem('junqi4.layout.' + pickMap, JSON.stringify(layout)); } catch (e) {}
     useMap(pickMap);
     setMode(mode, false);
     var copy = {};
@@ -864,6 +892,12 @@
   });
   $('lnkRestart').addEventListener('click', function (ev) { ev.preventDefault(); $('restartRow').hidden = !$('restartRow').hidden; });
   $('btnRestart').addEventListener('click', function () { forget(); showSetup(); });
+  // 換地圖:這盤留著(已經存好了),回布陣畫面並先選好另一張地圖
+  $('btnSwitch').addEventListener('click', function () {
+    pickMap = mapId === 'grid' ? 'classic' : 'grid';
+    try { localStorage.setItem('junqi4.map', pickMap); } catch (e) { /* 忽略 */ }
+    showSetup();
+  });
 
   // 玩法說明裡的圖示對照
   (function () {
@@ -880,7 +914,7 @@
   if (view !== 'cross' && view !== 'big') view = window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 'big' : 'cross';
   try { if (localStorage.getItem('junqi4.map') === 'grid') pickMap = 'grid'; } catch (e) { /* 忽略 */ }
   setMode(view, false);
-  if (!restore()) { useMap('classic'); showSetup(); }
+  if (!restore(pickMap)) { useMap('classic'); showSetup(); }
 })();
 </script>
 <script>
