@@ -104,6 +104,14 @@
     content: ''; position: absolute; inset: 3px; border-radius: 3px;
     border: 1px solid rgba(255, 255, 255, 0.25);
   }
+  /* 你的筆記:從交手結果推得的敵棋等級。淡一點的圖示 + 右下角的「+」表示「至少是這個」,「?」表示也可能是地雷 */
+  .pc.note .icon, .pc.note .name { opacity: 0.6; }
+  .pc.note.exact .icon, .pc.note.exact .name { opacity: 1; }
+  .pc .plus {
+    position: absolute; right: -4px; bottom: -4px; min-width: 13px; height: 13px; border-radius: 7px; padding: 0 1px;
+    background: #fff; color: #222; font-size: 11px; font-weight: 700; line-height: 13px; text-align: center;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5); box-sizing: border-box;
+  }
   .pc.sel { transform: translate(-50%, calc(-50% - 3px)); border: 2px solid var(--amber); box-shadow: 0 5px 0 rgba(43, 58, 85, 0.3); z-index: 3; }
   .pc.arrived { border: 2px solid var(--amber); }
   .pc.target { outline: 2px solid var(--attack); outline-offset: 2px; }
@@ -218,6 +226,7 @@
       <li><strong>走法</strong>:點自己的棋,再點要去的位置。綠點是可以走的地方,紅框是可以攻擊的棋。一般一次走一格;在鐵路(粗線)上可以直線走很多格,不能越過別的棋;工兵在鐵路上還可以轉彎。</li>
       <li><strong>山界</strong>:兩軍之間只有三條鐵路相通。</li>
       <li><strong>行營</strong>(圓圈):在裡面的棋不會被攻擊。<strong>大本營</strong>(最後一排的橢圓):棋放進去就不能再動。</li>
+      <li><strong>你的筆記</strong>:交手後,電腦會幫你把推得出來的事記在那顆對方的棋上。淡淡的圖示加右下角的「+」表示「至少是這個等級」(例如你的團長輸了,對方就會標成「旅長 +」);標「?」表示也可能是地雷(它從沒動過);圖示不淡、沒有記號表示已經確定。點那顆棋,下方會用文字說明。</li>
       <li><strong>棋盤上的記號</strong>:橘色框是剛走的棋,橘色小圈是它原本的位置;交手後會出現「勝」「敗」「同」。棋盤邊緣的橘色橫條在下方表示輪到你。</li>
       <li>司令陣亡時,那一方的軍旗會亮出來。連續很久沒有交手會判和局。</li>
       <li>棋局會自動存起來,關掉再打開可以接著下;要放棄這一局就按右上角的「重來」。</li>
@@ -353,6 +362,26 @@
     els.clear();
   }
 
+  /*
+   * 你的筆記:從交手結果推得出來的敵棋等級,整理成 { type, exact, mine };沒有就是 null。
+   * 引擎本來就把每顆棋「對手知道的事」記在棋子上(lo 贏過的最大等級、notMine、known、moved),這裡直接拿來用。
+   */
+  function noteOf(pc) {
+    if (pc.side !== 1) return null;
+    if (pc.known) return { type: pc.known, exact: true, mine: false };
+    if (!pc.lo) return null;
+    if (pc.lo >= 9) return { type: J.MINE, exact: true, mine: false };            // 連司令都輸,只可能是地雷
+    var maybeMine = !pc.moved && !pc.notMine;                                     // 動過、或贏過工兵,就不是地雷
+    if (pc.lo >= 8 && !maybeMine) return { type: 9, exact: true, mine: false };   // 比軍長大的只有司令
+    return { type: pc.lo + 1, exact: false, mine: maybeMine };
+  }
+  function noteText(pc) {
+    var n = noteOf(pc);
+    if (!n) return '';
+    if (n.exact) return '確定是' + J.NAMES[n.type];
+    return J.NAMES[n.type] + '以上' + (n.mine ? ',也可能是地雷' : '');
+  }
+
   function render() {
     var p, pc, node;
     var b = state.board;
@@ -373,8 +402,10 @@
       }
       // 對方的棋只有軍旗現形、遊戲結束或開了隱藏功能時才看得到
       var shown = pc.side === 0 || pc.revealed || phase === 'over' || peek;
+      var memo = shown || phase === 'setup' ? null : noteOf(pc);
       var cls = 'pc s' + pc.side;
-      if (!shown) cls += ' back';
+      if (memo) cls += ' note' + (memo.exact ? ' exact' : '');
+      else if (!shown) cls += ' back';
       if (p === selected) cls += ' sel';
       if (mark && mark.to === p && pc === mark.attacker) cls += ' arrived';
       if (dests.indexOf(p) >= 0) cls += ' target';
@@ -383,9 +414,12 @@
           !(J.canPlace(swapType, p, 0) && J.canPlace(myLayout[p], selected, 0))) cls += ' dim';
       node.className = cls;
       var face = shown ? pc.type : 0;
-      if (node._face !== face) {
-        node._face = face;
-        node.innerHTML = face ? iconHTML(face, pc.side === 1) + '<span class="name">' + J.NAMES[face] + '</span>' : '';
+      var key = face ? String(face) : memo ? 'n' + memo.type + (memo.exact ? 'e' : memo.mine ? 'm' : '') : '';
+      if (node._face !== key) {
+        node._face = key;
+        var t = face || (memo && memo.type);
+        node.innerHTML = !t ? '' : iconHTML(t, pc.side === 1) + '<span class="name">' + J.NAMES[t] + '</span>' +
+          (memo && !memo.exact ? '<span class="plus">' + (memo.mine ? '?' : '+') + '</span>' : '');
       }
       place(node, X(p), Y(p));
     }
@@ -574,12 +608,12 @@
       if (ev.result === 'move') text = '';
       else if (ev.result === 'flag') text = '你的' + A + '奪下了軍旗!';
       else if (ev.result === 'win') text = ev.defender.type === J.MINE ? '你的工兵挖掉了一顆地雷。' : '你的' + A + '吃掉了對方的棋。';
-      else if (ev.result === 'lose') text = '你的' + A + '陣亡了。';
+      else if (ev.result === 'lose') text = '你的' + A + '陣亡了。' + (noteText(ev.defender) ? '對方' + noteText(ev.defender) + '。' : '');
       else text = '你的' + A + '和對方同歸於盡。';
     } else {
       if (ev.result === 'move') text = '';
       else if (ev.result === 'flag') text = '對方奪走了你的軍旗。';
-      else if (ev.result === 'win') text = '對方吃掉了你的' + D + '。';
+      else if (ev.result === 'win') text = '對方吃掉了你的' + D + '。' + (noteText(ev.attacker) ? '對方' + noteText(ev.attacker) + '。' : '');
       else if (ev.result === 'lose') text = '對方攻擊你的' + D + ',對方陣亡。';
       else text = '對方和你的' + D + '同歸於盡。';
     }
@@ -639,6 +673,7 @@
     // 點空白處或再點一次同一顆棋:取消選取
     selected = -1; dests = [];
     render();
+    if (pc && pc.side === 1 && !pc.revealed && noteText(pc)) setStatus('這顆棋' + noteText(pc) + '。');
   }
 
   board.addEventListener('click', function (ev) {
