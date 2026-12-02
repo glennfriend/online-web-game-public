@@ -170,7 +170,7 @@
 
   /**
    * 電腦決定這一手要做什麼。
-   * c = { persona, hole, board, street, toCall, currentBet, minRaise, raises, pot, bet, chips, step(金額最小單位),
+   * c = { persona, hole, board, street, toCall, currentBet, minRaise, raises, pot, bet, chips,
    *       others(還在局裡的其他人數), raisedPre(自己翻牌前加注過) }
    * 回傳 { type: 'fold' | 'call' | 'raise', to: 加注到多少 }
    */
@@ -188,11 +188,10 @@
     var strong = 0.66 + tight - 0.05 * (aggr - 1), monster = 0.80 + tight * 0.5;
     var stack = c.bet + c.chips;
     var mayRaise = c.raises < 3 && stack > c.currentBet + c.minRaise;
-    var step = c.step || 10;   // 下注金額的最小單位
     function raiseTo(bluffing) {
       if (rng() < S.shove && !bluffing) return stack;
       var frac = S.size[0] + rng() * (S.size[1] - S.size[0]);
-      var size = Math.max(c.minRaise, Math.round(c.pot * frac / step) * step);
+      var size = Math.max(c.minRaise, Math.round(c.pot * frac / 10) * 10);
       return Math.min(stack, c.currentBet + size);
     }
     var call = { type: 'call' }, fold = { type: 'fold' };
