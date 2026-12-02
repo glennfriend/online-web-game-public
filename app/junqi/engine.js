@@ -135,7 +135,7 @@
     var board = new Array(N).fill(null), p;
     for (p in layout0) board[+p] = piece(0, layout0[p]);
     for (p in layout1) board[+p] = piece(1, layout1[p]);
-    return { board: board, turn: first || 0, plies: 0, quiet: 0, over: null, lastMove: [null, null] };
+    return { board: board, turn: first || 0, plies: 0, quiet: 0, over: null, lastMove: [null, null], minesGone: [0, 0] };
   }
 
   /** 位置 pos 上的棋可以走到哪些位置 */
@@ -239,6 +239,7 @@
     } else {
       ev.result = battle(a.type, d.type);
       state.quiet = 0;
+      if (d.type === MINE && ev.result !== 'lose') state.minesGone[d.side]++;
       board[from] = null;
       if (ev.result === 'win' || ev.result === 'flag') {
         board[to] = a;
@@ -269,23 +270,61 @@
 
   /* ---------- 電腦對手 ---------- */
   // 電腦只使用自己看得到的資訊:對方棋子的位置、有沒有動過、以及交手結果推得的大小範圍。
+  //
+  // 性格(和四人軍棋同一組):同一套判斷,換不同的設定。
+  //   memory 記不記得交手的結果          count  會不會記牌(用排除法推算哪些是地雷)
+  //   plan   工兵會不會主動去挖地雷      deep   會不會多想一步(吃完之後自己安不安全)
+  //   bluff  會不會隱藏大棋、用小棋試探
+  //   aggr   攻擊性(越大越愛往前、越愛打)  fear  多怕危險   loss  多在乎自己的損失
+  //   noise  走棋有多隨興                guard 多重視保護軍旗   home  多想待在家裡
+  var PERSONAS = {
+    kid:     { name: '小朋友', desc: '記不住交手結果,走棋很隨興,常忘了顧軍旗',   memory: false, count: false, plan: false, deep: false, bluff: false, aggr: 1.0, fear: 0.4,  loss: 0.7, noise: 9,   guard: 0.004, home: 0 },
+    warrior: { name: '戰士',   desc: '一路往前衝,看到棋就打,不太在乎損失',       memory: true,  count: false, plan: false, deep: false, bluff: false, aggr: 2.5, fear: 0.3,  loss: 0.5, noise: 1.2, guard: 1,     home: 0 },
+    keeper:  { name: '守門員', desc: '守在家裡保護軍旗,很少主動進攻',             memory: true,  count: true,  plan: false, deep: false, bluff: false, aggr: 0.4, fear: 1.5,  loss: 1.2, noise: 1.0, guard: 1.5,   home: 0.25 },
+    math:    { name: '數學家', desc: '會記牌、算機率,工兵會去挖算出來的地雷',     memory: true,  count: true,  plan: true,  deep: false, bluff: false, aggr: 1.0, fear: 1.0,  loss: 1.0, noise: 0.6, guard: 1,     home: 0 },
+    fox:     { name: '老狐狸', desc: '會記牌,把大棋藏起來,先用小棋試探你',       memory: true,  count: true,  plan: true,  deep: false, bluff: true,  aggr: 1.1, fear: 0.9,  loss: 1.0, noise: 0.8, guard: 1,     home: 0 },
+    master:  { name: '大師',   desc: '最強:記牌、算機率、多想一步,不打沒把握的仗', memory: true,  count: true,  plan: true,  deep: true,  bluff: false, aggr: 0.4, fear: 1.5,  loss: 1.2, noise: 0.2, guard: 1.5,   home: 0.25 }
+  };
+  var PERSONA_IDS = ['kid', 'warrior', 'keeper', 'math', 'fox', 'master'];
 
-  function belief(board, pos) {
-    var e = board[pos];
+  /** 記牌:對方還有幾顆「可能是地雷」的棋(在後兩排、從沒動過、也沒被證明不是地雷) */
+  function countCandidates(state, per) {
+    var cand = [0, 0], flagShown = [false, false], p, e;
+    for (p = 0; p < N; p++) {
+      e = state.board[p];
+      if (!e) continue;
+      if (e.revealed) { flagShown[e.side] = true; continue; }
+      if (homeRow(p, e.side) <= 1 && !e.moved && !(per.memory && (e.notMine || e.survived || e.known))) cand[e.side]++;
+    }
+    return { cand: cand, flagShown: flagShown };
+  }
+
+  function belief(state, pos, per, ctx) {
+    var board = state.board, e = board[pos];
     if (e.revealed) return [[FLAG, 1]];
-    if (e.known) return [[e.known, 1]];
+    if (per.memory && e.known) return [[e.known, 1]];
+    var lo = per.memory ? e.lo : 0, survived = per.memory && e.survived, notMine = per.memory && e.notMine;
     var w = [], sum = 0, t;
-    for (t = 1; t <= 9; t++) if (t > e.lo && t < e.hi) { w.push([t, COUNT[t]]); sum += COUNT[t]; }
-    if (!e.survived) { w.push([BOMB, 2]); sum += 2; }
-    if (!e.moved && !e.notMine && homeRow(pos, e.side) <= 1) { w.push([MINE, 4.5]); sum += 4.5; }
+    for (t = 1; t <= 9; t++) if (t > lo && t < e.hi) { w.push([t, COUNT[t]]); sum += COUNT[t]; }
+    if (!survived) { w.push([BOMB, 2]); sum += 2; }
+    if (!e.moved && !notMine && homeRow(pos, e.side) <= 1) {
+      var mw = 4.5;
+      if (per.count) {
+        // 剩下的地雷數 ÷ 可能是地雷的棋數(其中一顆是軍旗)
+        var n = ctx.cand[e.side] - (ctx.flagShown[e.side] ? 0 : 1);
+        var pm = Math.min(0.95, (3 - state.minesGone[e.side]) / Math.max(1, n));
+        mw = pm <= 0 ? 0 : pm / (1 - pm) * sum;
+      }
+      if (mw > 0) { w.push([MINE, mw]); sum += mw; }
+    }
     var pf = 0;
-    if (!e.moved && !e.survived && hq[pos]) {
+    if (!e.moved && !survived && hq[pos]) {
       var flagElsewhere = false, otherUnmoved = false;
       for (var p = 0; p < N; p++) {
         var q = board[p];
         if (!q || q.side !== e.side || p === pos) continue;
         if (q.revealed) flagElsewhere = true;
-        if (hq[p] && !q.moved && !q.survived) otherUnmoved = true;
+        if (hq[p] && !q.moved && !(per.memory && q.survived)) otherUnmoved = true;
       }
       pf = flagElsewhere ? 0 : otherUnmoved ? 0.5 : 1;
     }
@@ -295,17 +334,25 @@
     return out;
   }
 
-  function chooseMove(state, side, rng) {
+  function chooseMove(state, side, rng, persona) {
     rng = rng || Math.random;
+    var per = PERSONAS[persona] || PERSONAS.math;
+    if (!state.minesGone) state.minesGone = [0, 0];
+    var ctx = countCandidates(state, per);
     var board = state.board, p, i;
     var beliefs = {}, reach = {};
     for (p = 0; p < N; p++) {
       var e = board[p];
       if (!e || e.side === side) continue;
-      beliefs[p] = belief(board, p);
+      beliefs[p] = belief(state, p, per, ctx);
       // 不知道對方是什麼棋,就當成一般棋子來估它打得到哪裡
       var mobile = beliefs[p].some(function (x) { return x[0] <= BOMB; });
       reach[p] = mobile ? legalMoves(board, p, 5) : [];
+    }
+    function prob(pos, type) {
+      var b = beliefs[pos];
+      for (var k = 0; k < b.length; k++) if (b[k][0] === type) return b[k][1];
+      return 0;
     }
     function pBeats(hpos, type) {
       var b = beliefs[hpos], s = 0;
@@ -317,15 +364,22 @@
       }
       return s;
     }
-    function danger(pos, me) {
+    function danger(pos, me, skip) {
       if (camp[pos]) return 0;
       var worst = 0;
       for (var h in reach) {
-        if (reach[h].indexOf(pos) < 0) continue;
+        if (+h === skip) continue;
+        // 吃掉 skip 那顆棋之後站在它的位置:原本被它擋住的敵人只算貼身的
+        if (reach[h].indexOf(pos) < 0 && !(skip === pos && roadAdj[+h].indexOf(pos) >= 0)) continue;
         var risk = pBeats(+h, me.type) * VALUE[me.type] * (board[h].moved ? 0.7 : 0.3);
         if (risk > worst) worst = risk;
       }
       return worst;
+    }
+    function pWin(me, pos) {
+      var b = beliefs[pos], sum = 0;
+      for (var k = 0; k < b.length; k++) if (battle(me.type, b[k][0]) === 'win') sum += b[k][1];
+      return sum;
     }
     function attackEV(me, pos) {
       var b = beliefs[pos], ev = 0;
@@ -333,8 +387,8 @@
         var r = battle(me.type, b[k][0]), v;
         if (r === 'flag') v = 10000;
         else if (r === 'win') v = VALUE[b[k][0]];
-        else if (r === 'lose') v = -VALUE[me.type];
-        else v = VALUE[b[k][0]] - VALUE[me.type];
+        else if (r === 'lose') v = -VALUE[me.type] * per.loss;
+        else v = VALUE[b[k][0]] - VALUE[me.type] * per.loss;
         ev += b[k][1] * v;
       }
       return ev;
@@ -367,25 +421,40 @@
 
     var best = null, bestScore = -Infinity;
     var last = state.lastMove[side];
+    // 太久沒交手就越來越敢往前,免得兩邊都躲著變和局
+    var bold = Math.min(1, state.quiet / 60 * Math.max(0.5, per.aggr));
     for (p = 0; p < N; p++) {
       var me = board[p];
       if (!me || me.side !== side) continue;
       var dests = legalMoves(board, p);
       if (!dests.length) continue;
-      var here = danger(p, me);
+      var here = danger(p, me) * per.fear;
+      var small = me.type <= 3;
       for (i = 0; i < dests.length; i++) {
         var to = dests[i], s;
         if (board[to]) {
-          // 久沒交手就積極一點,避免僵局
-          s = attackEV(me, to) + 0.5 + state.quiet / 15 + here * 0.5;
+          var ev = attackEV(me, to);
+          s = ev + (0.5 + state.quiet / 15) * per.aggr + here * 0.5;
+          if (per.plan && me.type === 1) s += prob(to, MINE) * 120;              // 工兵去挖算出來的地雷
+          if (per.deep) s -= danger(to, me, to) * pWin(me, to) * 0.6;            // 吃完之後會不會馬上被吃回去
+          if (per.bluff && me.type >= 8 && !me.survived && ev < 25) s -= 8;      // 大棋先藏著,不為小利露面
+          if (per.bluff && small && board[to].moved) s += 3;          // 用小棋去試探動過的棋
         } else {
           var fwd = (rowOf(to) - rowOf(p)) * (side === 1 ? 1 : -1);
           var w = me.type === 1 ? 0.15 : me.type === BOMB ? 0.1 : me.type >= 8 ? 0.25 : 0.5;
-          s = fwd * w + (camp[to] ? 2 : 0) - danger(to, me) + here;
+          if (per.bluff && small) w = 0.7;
+          var fear = per.fear * (per.bluff && small ? 0.4 : 1);
+          s = fwd * w * per.aggr * (1 + bold * 5) + (camp[to] ? 2 * (1 - bold) : 0)
+            - danger(to, me) * fear * (1 - bold * 0.7) + here * (1 - bold * 0.5);
+          if (per.home) s -= per.home * fwd * 4 * (1 - bold);                     // 守家的不愛往前
+          if (per.plan && me.type === 1) {
+            // 工兵往最像地雷的棋靠近
+            for (var h in beliefs) if (prob(+h, MINE) >= 0.5 && roadAdj[to].indexOf(+h) >= 0) s += 6;
+          }
         }
         if (last && last.from === to && last.to === p) s -= 4;   // 不要來回踱步
-        s += guard(me, to);
-        s += rng() * 1.2;
+        s += guard(me, to) * per.guard;
+        s += rng() * per.noise * 2;
         if (s > bestScore) { bestScore = s; best = { from: p, to: to }; }
       }
     }
@@ -399,7 +468,8 @@
     isStation: function (p) { return !!station[p]; },
     roadAdj: roadAdj, railNext: railNext,
     canPlace: canPlace, randomLayout: randomLayout, validLayout: validLayout,
-    newGame: newGame, legalMoves: legalMoves, battle: battle, move: move, chooseMove: chooseMove
+    newGame: newGame, legalMoves: legalMoves, battle: battle, move: move, chooseMove: chooseMove,
+    PERSONAS: PERSONAS, PERSONA_IDS: PERSONA_IDS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Junqi = api;

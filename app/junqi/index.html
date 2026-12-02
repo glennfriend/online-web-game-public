@@ -177,6 +177,7 @@
 <main>
   <header>
     <h1>兩人軍棋</h1>
+    <a href="#" id="lnkRestart" hidden>重來</a>
   </header>
 
   <div id="boardBox">
@@ -189,6 +190,10 @@
   <div class="actions" id="actSetup">
     <button id="btnShuffle">隨機排列</button>
     <button id="btnStart" class="primary">開始</button>
+  </div>
+  <div class="actions" id="actRestart" hidden>
+    <button id="btnKeep">繼續玩</button>
+    <button id="btnQuit" class="primary">放棄,重新布陣</button>
   </div>
   <div class="actions" id="actOver" hidden>
     <button id="btnAgain" class="primary full">再玩一次</button>
@@ -215,7 +220,11 @@
       <li><strong>行營</strong>(圓圈):在裡面的棋不會被攻擊。<strong>大本營</strong>(最後一排的橢圓):棋放進去就不能再動。</li>
       <li><strong>棋盤上的記號</strong>:橘色框是剛走的棋,橘色小圈是它原本的位置;交手後會出現「勝」「敗」「同」。棋盤邊緣的橘色橫條在下方表示輪到你。</li>
       <li>司令陣亡時,那一方的軍旗會亮出來。連續很久沒有交手會判和局。</li>
+      <li>棋局會自動存起來,關掉再打開可以接著下;要放棄這一局就按右上角的「重來」。</li>
     </ul>
+    <h2>對手</h2>
+    <p style="margin:0">每一局隨機遇到一種性格的對手,這一局沒遇到的下一局才會出現:</p>
+    <ul id="personaList"></ul>
   </details>
 </main>
 
@@ -258,6 +267,29 @@
   var piecesEl = document.getElementById('pieces');
   var els = new Map();            // 棋子物件 → 畫面上的元素
   var peek = false;               // 隱藏功能:直接看到敵軍的棋
+  var persona = 'math';           // 這一局對手的性格
+  var lnkRestart = document.getElementById('lnkRestart'), actRestart = document.getElementById('actRestart');
+
+  /* ---------- 存檔:布陣和進行中的棋局都記下來,重新進來可以接著玩 ---------- */
+  var SAVE_KEY = 'junqi.game';
+  function save() {
+    try {
+      var g = { phase: phase === 'play' ? 'play' : 'setup', myLayout: myLayout };
+      if (g.phase === 'play') { g.foeLayout = foeLayout; g.state = state; g.persona = persona; }
+      localStorage.setItem(SAVE_KEY, JSON.stringify(g));
+    } catch (e) { /* 存不了就算了 */ }
+  }
+  function foeName() { return J.PERSONAS[persona].name; }
+  // 對手性格:抽過的先不再出現,全部輪過一遍才重來
+  function drawPersona() {
+    var pool = [];
+    try { pool = JSON.parse(localStorage.getItem('junqi.pool') || '[]'); } catch (e) { /* 忽略 */ }
+    pool = pool.filter(function (id) { return J.PERSONAS[id]; });
+    if (!pool.length) pool = J.PERSONA_IDS.slice();
+    var id = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    try { localStorage.setItem('junqi.pool', JSON.stringify(pool)); } catch (e) { /* 忽略 */ }
+    return id;
+  }
 
   function X(p) { return PX + (p % 5) * SX; }
   function Y(p) { var r = Math.floor(p / 5); return PY + r * SY + (r >= 6 ? GAP : 0); }
@@ -458,10 +490,11 @@
     if (reshuffle || !myLayout) myLayout = J.randomLayout(0);
     foeLayout = J.randomLayout(1);
     state = J.newGame(myLayout, foeLayout, 0);
-    actSetup.hidden = false; actOver.hidden = true;
+    actSetup.hidden = false; actOver.hidden = true; actRestart.hidden = true; lnkRestart.hidden = true;
     animating = false;
     clearPieces();
     render();
+    save();
     setStatus('布陣:點兩顆棋交換位置,排好按「開始」。');
   }
 
@@ -488,6 +521,7 @@
     myLayout[a] = t; myLayout[pos] = ta;
     state.board[a] = pb; state.board[pos] = pa;
     render();
+    save();
     setStatus('已交換「' + J.NAMES[ta] + '」和「' + J.NAMES[t] + '」。');
   }
 
@@ -495,10 +529,42 @@
   function start() {
     phase = 'play'; selected = -1; dests = [];
     state = J.newGame(myLayout, foeLayout, 0);
-    actSetup.hidden = true;
+    persona = drawPersona();
+    actSetup.hidden = true; lnkRestart.hidden = false;
     clearPieces();
     render();
-    setStatus('你先走:點自己的棋,再點要去的位置。');
+    save();
+    setStatus('對手是「' + foeName() + '」。你先走:點自己的棋,再點要去的位置。');
+  }
+
+  /** 重新進來時把上次的布陣或棋局接回來;沒有存檔(或存檔壞了)回傳 false */
+  function restore() {
+    var g;
+    try { g = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return false; }
+    if (!g || !g.myLayout || !J.validLayout(0, g.myLayout)) return false;
+    myLayout = g.myLayout;
+    var st = g.state;
+    var ok = g.phase === 'play' && st && !st.over && Array.isArray(st.board) && st.board.length === N &&
+      J.PERSONAS[g.persona] && st.lastMove && (st.turn === 0 || st.turn === 1);
+    setup(false);
+    if (!ok) return true;
+    phase = 'play';
+    foeLayout = g.foeLayout; state = st; persona = g.persona;
+    actSetup.hidden = true; lnkRestart.hidden = false;
+    clearPieces();
+    render();
+    save();
+    setStatus('接著上次的棋局,對手是「' + foeName() + '」。' + (state.turn === 0 ? '輪到你了。' : '對方思考中…'));
+    if (state.turn === 1) foeMove();
+    return true;
+  }
+
+  function foeMove() {
+    busy = true;
+    later(function () {
+      var mv = J.chooseMove(state, 1, null, persona);
+      afterMove(J.move(state, mv.from, mv.to));
+    }, 500);
   }
 
   function describe(ev) {
@@ -525,6 +591,7 @@
   function afterMove(ev) {
     lastEvent = ev;
     busy = true;
+    save();
     animateMove(ev, function () { settle(ev); });
   }
 
@@ -533,22 +600,20 @@
     var text = describe(ev);
     if (state.over) {
       phase = 'over';
+      lnkRestart.hidden = true; actRestart.hidden = true;
+      save();
       var w = state.over.winner, kind = w === 0 ? 'ok' : w === 1 ? 'bad' : '';
       if (state.over.reason === 'stuck') text += (w === 0 ? '對方已經沒有能走的棋,' : '你已經沒有能走的棋,');
       if (state.over.reason === 'draw') text += '太久沒有交手,和局。';
-      else text += w === 0 ? '你贏了!' : '你輸了。';
+      else text += w === 0 ? '你贏了「' + foeName() + '」!' : '你輸給了「' + foeName() + '」。';
       render();
       setStatus(text, kind);
       actOver.hidden = false;
       return;
     }
     if (state.turn === 1) {
-      busy = true;
       setStatus(text || '對方思考中…');
-      later(function () {
-        var mv = J.chooseMove(state, 1);
-        afterMove(J.move(state, mv.from, mv.to));
-      }, 500);
+      foeMove();
     } else {
       setStatus(text || '輪到你了。');
     }
@@ -587,6 +652,12 @@
   document.getElementById('btnShuffle').addEventListener('click', function () { setup(true); });
   document.getElementById('btnStart').addEventListener('click', function () { if (phase === 'setup') start(); });
   document.getElementById('btnAgain').addEventListener('click', function () { setup(false); });
+  lnkRestart.addEventListener('click', function (ev) { ev.preventDefault(); actRestart.hidden = !actRestart.hidden; });
+  document.getElementById('btnKeep').addEventListener('click', function () { actRestart.hidden = true; });
+  document.getElementById('btnQuit').addEventListener('click', function () { setup(false); });
+  document.getElementById('personaList').innerHTML = J.PERSONA_IDS.map(function (id) {
+    return '<li><strong>' + J.PERSONAS[id].name + '</strong>:' + J.PERSONAS[id].desc + '</li>';
+  }).join('');
 
   /* ---------- 圖示對照表(放在玩法說明裡) ---------- */
   function buildLegend() {
@@ -634,7 +705,7 @@
 
   buildBoard();
   buildLegend();
-  setup(true);
+  if (!restore()) setup(true);
 })();
 </script>
 <script>
