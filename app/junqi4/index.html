@@ -103,6 +103,9 @@
   .felt { fill: var(--felt); }
   .road { stroke: var(--road); stroke-width: 1.2; fill: none; }
   .rail { stroke: var(--rail); stroke-width: 2.6; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .rail.v { stroke: #1d9e75; }   /* 你 ↔ 隊友 */
+  .rail.h { stroke: #d85a30; }   /* 橘 ↔ 紅 */
+  .rail.k { stroke: #378add; }   /* 相鄰兩家前線角落直通 */
   .gap { stroke: var(--bg); stroke-width: 3; }
   .spot { fill: var(--spot); stroke: var(--spot-line); stroke-width: 0.8; }
   .dest { fill: var(--move); opacity: 0.85; }
@@ -229,17 +232,13 @@
     <h2>規則</h2>
     <ul>
       <li><strong>隊伍</strong>:2 對 2。四家的陣地排成上下兩排,好讓手機的長畫面放得下大一點的棋。你在左下(淺色棋),<strong>右上綠色是隊友</strong>,右下紅色和左上橘色是敵人,三家都是電腦。輪流順序是 你 → 紅 → 隊友 → 橘。</li>
-      <li><strong>中間</strong>:兩排陣地之間的九個點就是原本十字棋盤中央的九宮,連接方式一模一樣,只是壓扁了。每一家的前線有三條路通到中間。</li>
-      <li><strong>電腦的性格</strong>:每一盤三個電腦各抽一種,名字會直接寫出來(例如「隊友數學家」「紅戰士」)。
-        <strong>小朋友</strong>記不住東西、走得很隨興;<strong>戰士</strong>不太算,一路往前打;<strong>守門員</strong>守在家裡,要你自己攻進去;
-        <strong>數學家</strong>會記牌、算機率,工兵會主動去挖地雷;<strong>老狐狸</strong>會算,還會用小棋虛張聲勢、把大棋藏起來;
-        <strong>大師</strong>最強,以上都會,而且會多想一步。</li>
+      <li><strong>中間</strong>:兩排陣地之間的九個點就是原本十字棋盤中央的九宮,連接方式一模一樣,只是排成菱形。<span style="color:#1d9e75">綠線</span>是你和隊友之間的三條鐵路,<span style="color:#d85a30">橘紅線</span>是兩個敵人之間的三條;沿著同一個顏色可以一路直走,換顏色就是轉彎(只有工兵可以)。<span style="color:#378add">藍線</span>是相鄰兩家前線角落之間的直通鐵路。</li>
       <li><strong>目標</strong>:奪下兩個敵人的軍旗。軍旗被奪(或輪到時沒有棋能動)的那一家出局,棋子全部拿掉;兩個敵人都出局就贏。你出局後隊友還會繼續打。</li>
       <li><strong>布陣</strong>:開始前先排好自己的 25 顆棋。點兩顆棋就會交換位置(不能交換的棋會變淡);也可以按「隨機排列」。軍旗只能放大本營,地雷只能放最後兩排,炸彈不能放第一排,行營(圓圈)一開始要空著。</li>
       <li><strong>看不到別人的棋</strong>:包含隊友的。兩顆棋相碰時由電腦當裁判,攻方輸了會標「敗」、同歸於盡標「同」;攻方贏了不標記,贏的棋會直接站在那一格。</li>
       <li><strong>大小</strong>:司令 &gt; 軍長 &gt; 師長 &gt; 旅長 &gt; 團長 &gt; 營長 &gt; 連長 &gt; 排長 &gt; 工兵。大吃小,一樣大同歸於盡。不能吃隊友的棋。</li>
       <li><strong>炸彈</strong>:碰到任何棋都同歸於盡。<strong>地雷</strong>:不能動,撞上來的棋會陣亡,只有工兵能挖掉它(炸彈則同歸於盡)。<strong>軍旗</strong>:不能動。</li>
-      <li><strong>走法</strong>:一般一次走一格。在鐵路(粗線)上可以沿著同一條線走很多格,不能越過別的棋;相鄰兩家前線角落之間的鐵路(原本棋盤上的彎道,現在是左右兩側的直線和中間上下各一小段)算同一條線,可以直接走過去;鐵路在中間轉折的地方也算同一條線;工兵在鐵路上可以任意轉彎。</li>
+      <li><strong>走法</strong>:一般一次走一格。在鐵路(粗線)上可以沿著同一條線走很多格,不能越過別的棋;藍線接著兩家的側邊鐵路,算同一條線,可以直接走過去;工兵在鐵路上可以任意轉彎。</li>
       <li><strong>行營</strong>(圓圈):在裡面的棋不會被攻擊。<strong>大本營</strong>:棋放進去就不能再動。</li>
       <li><strong>怎麼點</strong>:點棋不用點得很準,會自動選最靠近手指的那一顆;選了棋之後,綠點是可以走的地方、紅框是可以攻擊的棋,一樣點附近就可以。</li>
       <li><strong>你的筆記</strong>:你的棋和敵人交手後,電腦會幫你把推得出來的事記在那顆敵棋上。淡淡的圖示加右上角的「+」表示「至少是這個等級」(例如你的團長撞上去輸了,對方就會標成「旅長 +」);標「?」表示也可能是地雷(它從沒動過);圖示不淡、沒有記號表示已經確定。點那顆棋,下方會用文字說明。隊友和別人交手的結果你看不到是什麼棋,所以不會記。</li>
@@ -269,10 +268,12 @@
   var M = 3, S = 36, BAND = S * 3.2;
   var W = M * 2 + S * 10, H = M * 2 + S * 12 + BAND;
   var Y_TOP = M + S * 6, Y_BOT = Y_TOP + BAND;                 // 中間那一帶的上緣、下緣
-  // 九宮的九個點(用引擎格線的「列,行」當索引)畫在哪裡:[x(格), 0 上 / 1 中 / 2 下]
+  // 九宮的九個點(用引擎格線的「列,行」當索引)畫在哪裡:[x(格), 由下往上第幾層(0~4)]
+  // 排成菱形格:「你 ↔ 隊友」的三條鐵路是往右上的平行斜線,「橘 ↔ 紅」的三條是往右下的平行斜線,
+  // 九個點就是它們的交叉點。這樣同一條鐵路在中間是一條直線,換方向才是轉彎。
   var HUB = {
-    '10,6': [1.5, 1], '8,6': [2.5, 0], '6,6': [5, 0], '6,8': [7.5, 0], '6,10': [8.5, 1],
-    '8,10': [7.5, 2], '10,10': [5, 2], '10,8': [2.5, 2], '8,8': [5, 1]
+    '10,10': [5, 0], '10,8': [4, 1], '8,10': [6, 1], '10,6': [3, 2], '8,8': [5, 2], '6,10': [7, 2],
+    '8,6': [4, 3], '6,8': [6, 3], '6,6': [5, 4]
   };
   var px = [], py = [], i;
   for (i = 0; i < N; i++) {
@@ -280,7 +281,7 @@
     if (c.owner < 0) {
       var h = HUB[c.R + ',' + c.C];
       px.push(M + h[0] * S);
-      py.push(h[1] === 0 ? Y_TOP + S * 0.55 : h[1] === 2 ? Y_BOT - S * 0.55 : (Y_TOP + Y_BOT) / 2);
+      py.push(Y_BOT + S / 2 - (1.05 + h[1] * 0.525) * S);
     } else {
       // 每一家從自己的方向看,lc = 0 是左手邊;上排的兩家面朝下,所以左右要反過來
       var col = c.owner === 0 ? c.lc : c.owner === 1 ? 5 + c.lc : c.owner === 2 ? 9 - c.lc : 4 - c.lc;
@@ -374,16 +375,20 @@
     var p, seen = {};
     // 鐵路(記下來,等一下公路就不重畫)
     var gRoad = el('g', {}, board), gRail = el('g', {}, board);
-    J.lines.forEach(function (ids) {
+    J.lines.forEach(function (ids, idx) {
       for (var j = 1; j < ids.length; j++) {
         var a = ids[j - 1], b = ids[j], key = Math.min(a, b) + '-' + Math.max(a, b);
         if (seen[key]) continue;
         seen[key] = 1;
+        // 分顏色:穿過中間的六條(引擎裡第 8~13 條線,直的和橫的交錯)分成兩組;相鄰兩家之間的直通鐵路另一色
+        var rail = 'rail';
+        if (cells[a].owner < 0 || cells[b].owner < 0) rail += idx % 2 === 0 ? ' v' : ' h';
+        else if (cells[a].owner !== cells[b].owner) rail += ' k';
         if (cells[a].owner >= 0 && cells[b].owner >= 0 && cells[a].owner !== cells[b].owner && Y(a) === Y(b)) {
           // 左右相鄰兩家的前線角落:畫成往中間凸的小彎,免得看起來像兩家的前線連成一條直線
           var bend = Y(a) + (Y(a) < Y_TOP ? 1 : -1) * S * 0.62;
-          el('path', { 'class': 'rail', d: 'M' + X(a) + ' ' + Y(a) + 'Q' + (X(a) + X(b)) / 2 + ' ' + (bend * 2 - Y(a)) + ' ' + X(b) + ' ' + Y(b) }, gRail);
-        } else el('line', { 'class': 'rail', x1: X(a), y1: Y(a), x2: X(b), y2: Y(b) }, gRail);
+          el('path', { 'class': rail, d: 'M' + X(a) + ' ' + Y(a) + 'Q' + (X(a) + X(b)) / 2 + ' ' + (bend * 2 - Y(a)) + ' ' + X(b) + ' ' + Y(b) }, gRail);
+        } else el('line', { 'class': rail, x1: X(a), y1: Y(a), x2: X(b), y2: Y(b) }, gRail);
       }
     });
     for (p = 0; p < N; p++) J.roadAdj[p].forEach(function (q) {
