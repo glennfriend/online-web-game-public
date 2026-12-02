@@ -132,6 +132,8 @@
   .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .actions button:disabled { opacity: 0.4; cursor: default; transform: none; }
   .actions button.full { grid-column: 1 / -1; }
+  #actBet { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #actBet button { font-size: 15px; padding: 0 2px; }
   .actions[hidden], #raisePanel[hidden] { display: none; }
 
   #raisePanel { margin-bottom: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
@@ -176,8 +178,9 @@
 
   <div class="actions" id="actBet" hidden>
     <button id="btnFold">棄牌</button>
+    <button id="btnCall">跟注</button>
     <button id="btnRaise">加注</button>
-    <button id="btnCall" class="primary">過牌</button>
+    <button id="btnCheck">過牌</button>
   </div>
   <div class="actions" id="actNext" hidden>
     <button id="btnNext" class="primary full">下一局</button>
@@ -188,7 +191,7 @@
     <ul>
       <li>每人發兩張底牌,桌上陸續翻開五張公共牌(翻牌 3 張、轉牌 1 張、河牌 1 張)。</li>
       <li>用自己的兩張加上公共牌,組出最好的五張牌,牌型最大的人贏走底池。</li>
-      <li>每一輪可以:<strong>棄牌</strong>(放棄這局)、<strong>過牌 / 跟注</strong>(補到和別人一樣多)、<strong>加注</strong>(提高賭注)。</li>
+      <li>每一輪可以:<strong>棄牌</strong>(放棄這局)、<strong>過牌</strong>(沒人下注時,不加錢繼續)、<strong>跟注</strong>(有人下注時,補到和他一樣多)、<strong>加注</strong>(提高賭注)。</li>
       <li>加注:按一下打開金額選擇,調好後再按一次送出。</li>
       <li>每人 1000 籌碼起始,盲注固定 10 / 20。籌碼輸光就出局。純屬遊戲籌碼,不涉及金錢。</li>
       <li>對手固定是 3 個電腦玩家,每一場從下面 6 種性格裡抽 3 個,名字就是他的打法,這一場沒抽到的下一場就會出現。分類照撲克界慣用的兩條軸:玩多少牌(緊 / 鬆)和怎麼玩(弱 / 兇)。想中途重來:重新整理頁面。</li>
@@ -517,7 +520,13 @@
     actBet.hidden = false; actNext.hidden = true;
     raisePanel.hidden = true; raiseOpen = false;
     $('btnFold').disabled = false;
-    $('btnCall').textContent = toCall <= 0 ? '過牌' : (toCall >= me.chips ? '全下 ' + toCall : '跟注 ' + toCall);
+    // 有人下注就只能跟注,沒人下注才能過牌;兩顆按鈕永遠只有一顆能按
+    var owe = toCall > 0;
+    $('btnCall').textContent = !owe ? '跟注' : (toCall >= me.chips ? '全下 ' + toCall : '跟注 ' + toCall);
+    $('btnCall').disabled = !owe;
+    $('btnCheck').disabled = owe;
+    $('btnCall').classList.toggle('primary', owe);
+    $('btnCheck').classList.toggle('primary', !owe);
     var canRaise = maxTo > currentBet;
     $('btnRaise').disabled = !canRaise;
     $('btnRaise').textContent = currentBet > 0 ? '加注' : '下注';
@@ -563,7 +572,10 @@
     if (waiting) act(players[0], 'fold');
   });
   $('btnCall').addEventListener('click', function () {
-    if (waiting) act(players[0], 'call');
+    if (waiting && currentBet > players[0].bet) act(players[0], 'call');
+  });
+  $('btnCheck').addEventListener('click', function () {
+    if (waiting && currentBet <= players[0].bet) act(players[0], 'call');
   });
   $('btnRaise').addEventListener('click', function () {
     if (!waiting) return;
