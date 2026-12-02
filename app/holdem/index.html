@@ -165,7 +165,7 @@
 
   <div id="raisePanel" hidden>
     <div class="amount"><span id="raiseWord">加注到</span> <b id="raiseValue">0</b></div>
-    <input type="range" id="raiseSlider" step="10">
+    <input type="range" id="raiseSlider" step="1">
     <div class="presets">
       <button data-p="min">最小</button>
       <button data-p="half">半池</button>
@@ -190,7 +190,7 @@
       <li>用自己的兩張加上公共牌,組出最好的五張牌,牌型最大的人贏走底池。</li>
       <li>每一輪可以:<strong>棄牌</strong>(放棄這局)、<strong>過牌 / 跟注</strong>(補到和別人一樣多)、<strong>加注</strong>(提高賭注)。</li>
       <li>加注:按一下打開金額選擇,調好後再按一次送出。</li>
-      <li>每人 1000 籌碼起始,盲注固定 10 / 20。籌碼輸光就出局。純屬遊戲籌碼,不涉及金錢。</li>
+      <li>照現金桌常見的 $1 / $2 來玩:小盲 $1、大盲 $2,每人帶 $200(100 個大盲)進場,盲注不會升。輸光就出局。金額只是遊戲裡的數字,不涉及真錢。</li>
       <li>對手固定是 3 個電腦玩家,每一場從下面 6 種性格裡抽 3 個,名字就是他的打法,這一場沒抽到的下一場就會出現。分類照撲克界慣用的兩條軸:玩多少牌(緊 / 鬆)和怎麼玩(弱 / 兇)。想中途重來:重新整理頁面。</li>
     </ul>
     <h2 style="font-size:14px;color:var(--ink);margin:10px 0 4px">對手的性格</h2>
@@ -216,7 +216,9 @@
 <script>
 (function () {
   'use strict';
-  var SB = 10, BB = 20, START = 1000;
+  // 現金桌常見的 $1 / $2,帶 100 個大盲進場
+  var SB = 1, BB = 2, START = 200;
+  function money(n) { return '$' + n; }
   var RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
   var SUITS = ['♣', '♦', '♥', '♠'];
   var STREET = ['翻牌前', '翻牌', '轉牌', '河牌'];
@@ -321,8 +323,8 @@
     // 兩人對戰時,莊家就是小盲
     var sb = left.length === 2 ? dealer : nextIdx(dealer, inHand);
     var bb = nextIdx(sb, inHand);
-    post(players[sb], SB); players[sb].note = '小盲 ' + players[sb].bet;
-    post(players[bb], BB); players[bb].note = '大盲 ' + players[bb].bet;
+    post(players[sb], SB); players[sb].note = '小盲 ' + money(players[sb].bet);
+    post(players[bb], BB); players[bb].note = '大盲 ' + money(players[bb].bet);
     currentBet = BB; minRaise = BB; raises = 0;
     turn = nextIdx(bb, canAct);
     setStatus('新的一局開始。');
@@ -380,7 +382,7 @@
       p.folded = true; p.note = '棄牌';
     } else if (type === 'call') {
       var paid = post(p, toCall);
-      p.note = p.allIn ? '全下' : (paid === 0 ? '過牌' : '跟注 ' + p.bet);
+      p.note = p.allIn ? '全下' : (paid === 0 ? '過牌' : '跟注 ' + money(p.bet));
     } else {
       raiseTo = Math.min(raiseTo, p.bet + p.chips);
       var wasBet = currentBet > 0;
@@ -392,7 +394,7 @@
         raises++;
         players.forEach(function (q) { if (q !== p) q.acted = false; });
       }
-      p.note = p.allIn ? '全下 ' + p.bet : (wasBet ? '加注到 ' : '下注 ') + p.bet;
+      p.note = (p.allIn ? '全下 ' : wasBet ? '加注到 ' : '下注 ') + money(p.bet);
     }
     p.acted = true;
     setStatus(p.name + ':' + p.note);
@@ -405,7 +407,7 @@
     var choice = Holdem.decide({
       persona: p.persona, hole: p.hole, board: board, street: street,
       toCall: Math.min(currentBet - p.bet, p.chips), currentBet: currentBet, minRaise: minRaise, raises: raises,
-      pot: pot(), bet: p.bet, chips: p.chips, others: alive().length - 1, raisedPre: p.raisedPre
+      pot: pot(), bet: p.bet, chips: p.chips, step: 1, others: alive().length - 1, raisedPre: p.raisedPre
     });
     act(p, choice.type, choice.to);
   }
@@ -428,7 +430,7 @@
       p.chips += won[i];
       p.won = won[i] - p.total;            // 這一局的淨輸贏
       if (showdown && !p.out && !p.folded) p.note = Holdem.handName(p.score);
-      if (p.won > 0) lines.push(p.name + '贏了 ' + p.won + (showdown ? '(' + Holdem.handName(p.score) + ')' : ''));
+      if (p.won > 0) lines.push(p.name + '贏了 ' + money(p.won) + (showdown ? '(' + Holdem.handName(p.score) + ')' : ''));
     });
     var me = players[0];
     var text = lines.join(',') || '平手,各自拿回籌碼';
@@ -479,7 +481,7 @@
       }
       html += '<div class="' + seatClass(p, i) + '">' +
         '<div class="name">' + nameHTML(p, i) + '</div>' +
-        '<div class="chips">' + p.chips + '</div>' +
+        '<div class="chips">' + money(p.chips) + '</div>' +
         '<div class="cards">' + cards + '</div>' + noteHTML(p) + '</div>';
     });
     oppsEl.innerHTML = html;
@@ -487,7 +489,7 @@
     var b = '';
     for (var k = 0; k < 5; k++) b += cardHTML(k < board.length ? board[k] : null);
     boardEl.innerHTML = b;
-    potEl.innerHTML = gameOver ? '&nbsp;' : '底池 <b>' + pot() + '</b>';
+    potEl.innerHTML = gameOver ? '&nbsp;' : '底池 <b>' + money(pot()) + '</b>';
 
     var me = players[0];
     var hand = '';
@@ -498,7 +500,7 @@
     meEl.innerHTML =
       '<div class="cards">' + me.hole.map(function (c) { return cardHTML(c, 'big' + (me.folded ? ' dim' : '')); }).join('') + '</div>' +
       '<div class="info">' +
-      '<div class="chips">' + me.chips + dealerHTML(me, 0) + '</div>' +
+      '<div class="chips">' + money(me.chips) + dealerHTML(me, 0) + '</div>' +
       '<div class="hand">' + hand + '</div>' + noteHTML(me) + '</div>';
   }
 
@@ -517,7 +519,7 @@
     actBet.hidden = false; actNext.hidden = true;
     raisePanel.hidden = true; raiseOpen = false;
     $('btnFold').disabled = false;
-    $('btnCall').textContent = toCall <= 0 ? '過牌' : (toCall >= me.chips ? '全下 ' + toCall : '跟注 ' + toCall);
+    $('btnCall').textContent = toCall <= 0 ? '過牌' : (toCall >= me.chips ? '全下 ' : '跟注 ') + money(toCall);
     var canRaise = maxTo > currentBet;
     $('btnRaise').disabled = !canRaise;
     $('btnRaise').textContent = currentBet > 0 ? '加注' : '下注';
@@ -527,19 +529,19 @@
       $('raiseWord').textContent = currentBet > 0 ? '加注到' : '下注';
       updateRaiseLabel();
     }
-    setStatus(toCall > 0 ? '輪到你了:要跟注 ' + toCall + ' 才能繼續。' : '輪到你了。');
+    setStatus(toCall > 0 ? '輪到你了:要跟注 ' + money(toCall) + ' 才能繼續。' : '輪到你了。');
   }
 
   function raiseAmount() {
     var v = +slider.value, max = +slider.max, min = +slider.min;
     if (v >= max) return max;
-    v = Math.round(v / 10) * 10;
+    v = Math.round(v);
     return Math.max(min, Math.min(max, v));
   }
   function updateRaiseLabel() {
     var v = raiseAmount(), me = players[0];
-    $('raiseValue').textContent = v >= me.bet + me.chips ? v + '(全下)' : String(v);
-    if (raiseOpen) $('btnRaise').textContent = '確定 ' + v;
+    $('raiseValue').textContent = money(v) + (v >= me.bet + me.chips ? '(全下)' : '');
+    if (raiseOpen) $('btnRaise').textContent = '確定 ' + money(v);
   }
   slider.addEventListener('input', updateRaiseLabel);
 
@@ -553,7 +555,7 @@
     else {
       // 先跟注之後的底池,再加上它的一半或全部
       var after = total + toCall;
-      v = currentBet + Math.round(after * (b.dataset.p === 'half' ? 0.5 : 1) / 10) * 10;
+      v = currentBet + Math.round(after * (b.dataset.p === 'half' ? 0.5 : 1));
     }
     slider.value = Math.max(min, Math.min(max, v));
     updateRaiseLabel();
