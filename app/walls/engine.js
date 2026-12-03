@@ -202,20 +202,22 @@
     s.over = { scores: sc.total, winners: winners };
   }
 
-  /** 換下一位能動的玩家(沒有棋能動的人跳過);所有棋都被隔開,或爭議區域裡的棋都動不了,就結束 */
+  /**
+   * 換下一位還有得爭的玩家;沒有人還有得爭就結束。
+   * 還有得爭 = 有棋在「還沒分出主人的區域」裡,而且那顆棋還能動。
+   * 自己的棋全都被隔開(或卡死)的玩家已經定案,直接跳過:
+   * 再叫他走,只會在自己的領地裡蓋牆、把地切掉。
+   */
   function advance(s) {
-    var reg = regions(s);
-    // 還有得爭 = 有棋在「還沒分出主人的區域」裡,而且那顆棋還能動。
-    // 如果剩下的爭議區域裡的棋全都卡死了,再走下去也改變不了什麼,直接結束。
-    var live = false;
-    for (var i = 0; i < s.pieces.length && !live; i++) {
-      if (reg.list[reg.id[s.pieces[i].pos]].contested && moves(s, i).length) live = true;
+    var reg = regions(s), live = [], i, p;
+    for (p = 0; p < s.players; p++) live.push(false);
+    for (i = 0; i < s.pieces.length; i++) {
+      p = s.pieces[i].player;
+      if (!live[p] && reg.list[reg.id[s.pieces[i].pos]].contested && moves(s, i).length) live[p] = true;
     }
-    if (live) {
-      for (var k = 1; k <= s.players; k++) {
-        var p = (s.turn + k) % s.players;
-        if (movablePieces(s, p).length) { s.turn = p; return; }
-      }
+    for (var k = 1; k <= s.players; k++) {
+      p = (s.turn + k) % s.players;
+      if (live[p]) { s.turn = p; return; }
     }
     finish(s, reg);
   }
