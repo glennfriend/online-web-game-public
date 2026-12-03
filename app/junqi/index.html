@@ -153,6 +153,16 @@
 
   .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .actions[hidden] { display: none; }
+  #levelRow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+  #levelRow[hidden] { display: none; }
+  #levelSeg { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  #levelSeg button {
+    min-height: 40px; font: inherit; font-size: 15px; color: var(--ink); cursor: pointer;
+    background: var(--tile); border: 1px solid var(--tile-line); border-radius: 8px;
+  }
+  #levelSeg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #levelNote { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 2px 10px; min-height: 20px; }
+  #levelNote[hidden] { display: none; }
   .actions button {
     border: 1px solid var(--border); background: var(--panel); color: var(--ink);
     border-radius: 10px; padding: 0 4px; min-height: 48px; font: inherit; font-size: 16px; cursor: pointer;
@@ -195,6 +205,8 @@
 
   <div id="status" role="status" aria-live="polite"></div>
 
+  <div id="levelRow"><span>對手</span><div id="levelSeg"></div></div>
+  <div id="levelNote"></div>
   <div class="actions" id="actSetup">
     <button id="btnShuffle">隨機排列</button>
     <button id="btnStart" class="primary">開始</button>
@@ -232,12 +244,13 @@
       <li style="margin-bottom:1.6em"><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示敵軍棋子。</li>
     </ul>
     <h2>對手</h2>
-    <p style="margin:0">每一局隨機遇到一種性格的對手,這一局沒遇到的下一局才會出現:</p>
+    <p style="margin:0">布陣時可以選對手的等級。每一級都只用它看得到的資訊(哪些棋動過、每次交手的勝負、每種棋有幾顆)來推測你的棋,不會偷看:</p>
     <ul id="personaList"></ul>
   </details>
 </main>
 
 <script src="engine.js"></script>
+<script src="ai.js"></script>
 <script>
 (function () {
   'use strict';
@@ -276,7 +289,9 @@
   var piecesEl = document.getElementById('pieces');
   var els = new Map();            // 棋子物件 → 畫面上的元素
   var peek = false;               // 隱藏功能:直接看到敵軍的棋
-  var persona = 'math';           // 這一局對手的性格
+  var level = 3;                  // 對手的等級(1 ~ 5)
+  try { level = +localStorage.getItem('junqi.level') || 3; } catch (e) { /* 忽略 */ }
+  if (!JunqiAI.LEVELS[level]) level = 3;
   var lnkRestart = document.getElementById('lnkRestart'), actRestart = document.getElementById('actRestart');
 
   /* ---------- 存檔:布陣和進行中的棋局都記下來,重新進來可以接著玩 ---------- */
@@ -284,21 +299,30 @@
   function save() {
     try {
       var g = { phase: phase === 'play' ? 'play' : 'setup', myLayout: myLayout };
-      if (g.phase === 'play') { g.foeLayout = foeLayout; g.state = state; g.persona = persona; }
+      if (g.phase === 'play') { g.foeLayout = foeLayout; g.state = state; g.level = level; }
       localStorage.setItem(SAVE_KEY, JSON.stringify(g));
     } catch (e) { /* 存不了就算了 */ }
   }
-  function foeName() { return J.PERSONAS[persona].name; }
-  // 對手性格:抽過的先不再出現,全部輪過一遍才重來
-  function drawPersona() {
-    var pool = [];
-    try { pool = JSON.parse(localStorage.getItem('junqi.pool') || '[]'); } catch (e) { /* 忽略 */ }
-    pool = pool.filter(function (id) { return J.PERSONAS[id]; });
-    if (!pool.length) pool = J.PERSONA_IDS.slice();
-    var id = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-    try { localStorage.setItem('junqi.pool', JSON.stringify(pool)); } catch (e) { /* 忽略 */ }
-    return id;
+  function foeName() { return JunqiAI.LEVELS[level].name; }
+  // 對手等級:布陣的時候選,開始之後就固定
+  var levelRow = document.getElementById('levelRow'), levelSeg = document.getElementById('levelSeg'), levelNote = document.getElementById('levelNote');
+  function showLevel(choosing) {
+    levelRow.hidden = !choosing; levelNote.hidden = !choosing;
+    Array.prototype.forEach.call(levelSeg.children, function (b) { b.setAttribute('aria-pressed', String(+b.dataset.level === level)); });
+    levelNote.textContent = JunqiAI.LEVELS[level].name + ':' + JunqiAI.LEVELS[level].desc;
   }
+  JunqiAI.LEVELS.forEach(function (lv, n) {
+    if (!lv) return;
+    var b = document.createElement('button');
+    b.textContent = n; b.dataset.level = n; b.setAttribute('aria-label', lv.name);
+    b.addEventListener('click', function () {
+      if (phase !== 'setup') return;
+      level = n;
+      try { localStorage.setItem('junqi.level', String(n)); } catch (e) { /* 忽略 */ }
+      showLevel(true);
+    });
+    levelSeg.appendChild(b);
+  });
 
   function X(p) { return PX + (p % 5) * SX; }
   function Y(p) { var r = Math.floor(p / 5); return PY + r * SY + (r >= 6 ? GAP : 0); }
@@ -525,6 +549,7 @@
     foeLayout = J.randomLayout(1);
     state = J.newGame(myLayout, foeLayout, 0);
     actSetup.hidden = false; actOver.hidden = true; actRestart.hidden = true; lnkRestart.hidden = true;
+    showLevel(true);
     animating = false;
     clearPieces();
     render();
@@ -563,8 +588,8 @@
   function start() {
     phase = 'play'; selected = -1; dests = [];
     state = J.newGame(myLayout, foeLayout, 0);
-    persona = drawPersona();
     actSetup.hidden = true; lnkRestart.hidden = false;
+    showLevel(false);
     clearPieces();
     render();
     save();
@@ -579,11 +604,13 @@
     myLayout = g.myLayout;
     var st = g.state;
     var ok = g.phase === 'play' && st && !st.over && Array.isArray(st.board) && st.board.length === N &&
-      J.PERSONAS[g.persona] && st.lastMove && (st.turn === 0 || st.turn === 1);
+      st.lastMove && (st.turn === 0 || st.turn === 1);
     setup(false);
     if (!ok) return true;
     phase = 'play';
-    foeLayout = g.foeLayout; state = st; persona = g.persona;
+    foeLayout = g.foeLayout; state = st;
+    if (JunqiAI.LEVELS[g.level]) level = g.level;        // 舊存檔沒有等級,就用現在選的
+    showLevel(false);
     actSetup.hidden = true; lnkRestart.hidden = false;
     clearPieces();
     render();
@@ -596,7 +623,7 @@
   function foeMove() {
     busy = true;
     later(function () {
-      var mv = J.chooseMove(state, 1, null, persona);
+      var mv = JunqiAI.chooseLevel(state, 1, level);
       afterMove(J.move(state, mv.from, mv.to));
     }, 500);
   }
@@ -690,8 +717,8 @@
   lnkRestart.addEventListener('click', function (ev) { ev.preventDefault(); actRestart.hidden = !actRestart.hidden; });
   document.getElementById('btnKeep').addEventListener('click', function () { actRestart.hidden = true; });
   document.getElementById('btnQuit').addEventListener('click', function () { setup(false); });
-  document.getElementById('personaList').innerHTML = J.PERSONA_IDS.map(function (id) {
-    return '<li><strong>' + J.PERSONAS[id].name + '</strong>:' + J.PERSONAS[id].desc + '</li>';
+  document.getElementById('personaList').innerHTML = JunqiAI.LEVELS.slice(1).map(function (lv) {
+    return '<li><strong>' + lv.name + '</strong>:' + lv.desc + '</li>';
   }).join('');
 
   /* ---------- 圖示對照表(放在玩法說明裡) ---------- */

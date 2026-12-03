@@ -135,7 +135,7 @@
     var board = new Array(N).fill(null), p;
     for (p in layout0) board[+p] = piece(0, layout0[p]);
     for (p in layout1) board[+p] = piece(1, layout1[p]);
-    return { board: board, turn: first || 0, plies: 0, quiet: 0, over: null, lastMove: [null, null], minesGone: [0, 0] };
+    return { board: board, turn: first || 0, plies: 0, quiet: 0, over: null, lastMove: [null, null], minesGone: [0, 0], dead: [[], []] };
   }
 
   /** 位置 pos 上的棋可以走到哪些位置 */
@@ -214,6 +214,28 @@
     return a > d ? 'win' : a < d ? 'lose' : 'tie';
   }
 
+  /**
+   * 一顆棋陣亡時,對手從這次交手能知道它「可能是哪些棋」:回傳位元遮罩(第 t 位 = 可能是種類 t)。
+   * 只用對手自己那顆棋的種類 t 和交手結果,不偷看陣亡那顆棋本身。
+   *   attacked = true:陣亡的棋是主動攻擊的一方;false:它是被攻擊的一方。
+   *   tie = true:同歸於盡;false:它單方面輸掉。
+   */
+  function deadMask(t, attacked, tie) {
+    var m = 0, k;
+    function ranks(from, to) { for (k = from; k <= to; k++) m |= 1 << k; }
+    if (tie) {
+      if (t <= 9) m = (1 << t) | (1 << BOMB);                       // 同級,或它是炸彈
+      else if (t === MINE) m = 1 << BOMB;                           // 炸彈撞地雷
+      else { ranks(1, 9); m |= 1 << BOMB; if (!attacked) m |= 1 << MINE; }   // 被我的炸彈炸掉:什麼都有可能
+    } else if (attacked) {
+      if (t === MINE) ranks(2, 9); else ranks(1, t - 1);            // 撞上地雷的不是工兵;不然就是比較小
+    } else {
+      ranks(1, t - 1);
+      if (t === 1) m |= 1 << MINE;                                  // 工兵贏了,對方是地雷
+    }
+    return m;
+  }
+
   function hasMoves(state, side) {
     for (var p = 0; p < N; p++) {
       if (state.board[p] && state.board[p].side === side && legalMoves(state.board, p).length) return true;
@@ -241,6 +263,11 @@
       state.quiet = 0;
       if (d.type === MINE && ev.result !== 'lose') state.minesGone[d.side]++;
       board[from] = null;
+      // 記下陣亡的棋(從對手看得到的資訊),電腦用來推算對方還剩哪些棋
+      if (!state.dead) state.dead = [[], []];
+      if (ev.result === 'win') state.dead[d.side].push(deadMask(a.type, false, false));
+      else if (ev.result === 'lose') state.dead[a.side].push(deadMask(d.type, true, false));
+      else if (ev.result === 'tie') { state.dead[a.side].push(deadMask(d.type, true, true)); state.dead[d.side].push(deadMask(a.type, false, true)); }
       if (ev.result === 'win' || ev.result === 'flag') {
         board[to] = a;
         a.survived = true;

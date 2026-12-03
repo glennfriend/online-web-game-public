@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSION = 'games-v31';
+var VERSION = 'games-v32';
 
 var FILES = [
   'index.html',
@@ -22,6 +22,7 @@ var FILES = [
   'app/holdem/engine.js',
   'app/junqi/index.html',
   'app/junqi/engine.js',
+  'app/junqi/ai.js',
   'app/junqi/themes/simple.png',
   'app/junqi/themes/classic-gold.png',
   'app/junqi/themes/outline.png',
