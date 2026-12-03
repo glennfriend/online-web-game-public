@@ -8,6 +8,7 @@
   :root {
     --bg: #f4f1ea; --panel: #fffdf8; --ink: #22252b; --muted: #8a8d94; --border: #d9d4c7;
     --accent: #2f6fde; --board: #e6e0d2; --ok: #2e8b57;
+    --heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1 2 22 20'%3E%3Cpath d='M12 21.5C5 15.5 2 12 2 8.2a5.2 5.2 0 0 1 10-2a5.2 5.2 0 0 1 10 2c0 3.8-3 7.3-10 13.3z'/%3E%3C/svg%3E");
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -41,10 +42,13 @@
   #hud .side b { color: var(--ink); font-weight: 600; }
   #nextRow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
   #nextRow b { color: var(--ink); }
-  #bar { flex: 1; height: 8px; border-radius: 4px; background: var(--board); overflow: hidden; }
-  #bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
-  #boost { color: var(--ok); font-weight: 600; }
-  #boost:empty { display: none; }
+  #nextRow span { flex: 1; }
+  #coins { font-size: 18px; font-variant-numeric: tabular-nums; }
+  #btnBuy {
+    min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px;
+    background: var(--accent); color: #fff; font: inherit; font-size: 14px; cursor: pointer; touch-action: manipulation;
+  }
+  #btnBuy:disabled { background: transparent; color: var(--muted); border-color: var(--border); cursor: default; }
 
   /* 版面 */
   #board {
@@ -62,6 +66,7 @@
     transition: transform .2s, opacity .2s, background-color .25s;
   }
   .gem.sel i { outline: 3px solid var(--ink); outline-offset: 1px; transform: scale(1.08); }
+  .gem.sel { filter: drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 2px var(--ink)); z-index: 2; }
   .gem.pop i { transform: scale(0); opacity: 0; }
   .gem.flash i { transform: scale(1.18); }
   .k0 { background: #e9b824; }  /* 光 */
@@ -69,7 +74,10 @@
   .k2 { background: #de4a35; }  /* 火 */
   .k3 { background: #3489dc; }  /* 水 */
   .k4 { background: #3a9d55; }  /* 木 */
-  .k5 { background: #e86fa4; }  /* 心 */
+  .k5 {                          /* 心:愛心形狀 */
+    background: #e86fa4; border-radius: 0 !important; box-shadow: none !important;
+    -webkit-mask: var(--heart) center / contain no-repeat; mask: var(--heart) center / contain no-repeat;
+  }
 
   .float {
     position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 3;
@@ -84,7 +92,7 @@
 
   /* 手上的卡片 */
   #hand { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  #hand:empty::before { content: "還沒有卡片,分數到了就能三選一。"; font-size: 13px; color: var(--muted); }
+  #hand:empty::before { content: "還沒有卡片,存夠金幣就能抽卡三選一。"; font-size: 13px; color: var(--muted); }
   .card {
     border: 1px solid var(--border); background: var(--panel); color: var(--ink); border-radius: 10px;
     font: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
@@ -143,9 +151,8 @@
       </div>
     </div>
     <div id="nextRow">
-      <span>下一張卡片 <b id="nextAt">0</b> 分(還差 <b id="nextLeft">0</b>)</span>
-      <div id="bar"><i></i></div>
-      <span id="boost"></span>
+      <span>金幣 <b id="coins">0</b></span>
+      <button id="btnBuy">抽卡</button>
     </div>
   </div>
 
@@ -165,8 +172,9 @@
       <li><b>一組的分數</b>:3 顆 3 分、4 顆 6 分、5 顆 10 分、6 顆 15 分、7 顆 21 分……(n 顆 = n×(n−1)÷2)。</li>
       <li><b>L 形 / T 形</b>(同一組同時有橫排和直排):再加 5 分。</li>
       <li><b>連鎖</b>:落下後又消除,第 2 波 ×2、第 3 波 ×3,依此類推。</li>
-      <li><b>卡片直接消掉的方塊</b>:每顆 1 分,之後落下造成的消除從連鎖 ×2 開始算。</li>
-      <li><b>卡片</b>:分數達標就能三選一。卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。</li>
+      <li><b>卡片本身不給分</b>:卡片消掉或變色的方塊沒有分數;之後連成的消除照上面的規則算。</li>
+      <li><b>金幣與抽卡</b>:得幾分就拿幾個金幣,花金幣抽卡(三選一),價格每抽一次就變貴。</li>
+      <li><b>卡片</b>:卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。</li>
       <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。已經有的卡片只會再出現更高等級的,選了就直接升級。</li>
       <li>沒有可以走的步時會自動洗牌。</li>
     </ul>
@@ -224,16 +232,16 @@
       run: function (p, lv) { return infect(p[0], square(lv)); } },
     { id: 'clear+', tag: 'clear', name: '消除‧十字', need: 1, vals: [1, 2, 3, 4, 5],
       desc: function (v) { return '點一顆,消除它和上下左右各 ' + v + ' 格。'; },
-      run: function (p, lv) { return blast(around(p[0], arms(CROSS, lv)), 1); } },
+      run: function (p, lv) { return blast(around(p[0], arms(CROSS, lv))); } },
     { id: 'clearx', tag: 'clear', name: '消除‧X 字', need: 1, vals: [1, 2, 3, 4, 5],
       desc: function (v) { return '點一顆,消除它和四個斜角方向各 ' + v + ' 格。'; },
-      run: function (p, lv) { return blast(around(p[0], arms(DIAG, lv)), 1); } },
+      run: function (p, lv) { return blast(around(p[0], arms(DIAG, lv))); } },
     { id: 'clearo', tag: 'clear', name: '消除‧方型', need: 1, vals: [9, 13, 21, 25, 29],
       desc: function (v) { return '點一顆,消除以它為中心的 ' + v + ' 顆。'; },
-      run: function (p, lv) { return blast(around(p[0], square(lv)), 1); } },
-    { id: 'purify', tag: 'clear', name: '淨化', need: 1, vals: [1, 2, 3, 4, 6],
-      desc: function (v) { return '點一顆,版面上所有同色的全部消除,每顆 ' + v + ' 分。'; },
-      run: function (p, lv, v) { var k = at(p[0]).k; return blast(allCells().filter(function (q) { return at(q).k === k; }), v); } },
+      run: function (p, lv) { return blast(around(p[0], square(lv))); } },
+    { id: 'purify', tag: 'clear', name: '淨化', need: 1, vals: [4, 6, 8, 11, '全部'],
+      desc: function (v) { return '點一顆,消除離它最近的 ' + v + ' 顆同色方塊(包含它自己)。'; },
+      run: function (p, lv, v) { return blast(nearestSame(p[0], v)); } },
     { id: 'dye', tag: 'other', name: '染色', need: 2, vals: [3, 5, 7, 10, '全部'], hint2: '再點一顆要變成的顏色',
       desc: function (v) { return '先點一顆、再點另一顆不同色的:離第一顆最近的 ' + v + ' 顆同色方塊變成第二種顏色。'; },
       run: dye },
@@ -242,14 +250,11 @@
       run: teleport },
     { id: 'summon', tag: 'other', name: '召喚', need: 1, vals: [4, 6, 8, 11, 15],
       desc: function (v) { return '點一顆,接下來落下的 ' + v + ' 顆新方塊都是這個顏色。'; },
-      run: function (p, lv, v) { forced = { k: at(p[0]).k, left: v }; say('接下來落下的 ' + v + ' 顆都是「' + KINDS[forced.k] + '」。'); return Promise.resolve(); } },
-    { id: 'double', tag: 'other', name: '加倍', need: 0, vals: [1.5, 2, 2.5, 3, 4],
-      desc: function (v) { return '接下來 2 回合,所有得分 ×' + v + '。'; },
-      run: function (p, lv, v) { boost = { m: v, left: 2 }; return Promise.resolve(); } }
+      run: function (p, lv, v) { forced = { k: at(p[0]).k, left: v }; say('接下來落下的 ' + v + ' 顆都是「' + KINDS[forced.k] + '」。'); return Promise.resolve(); } }
   ];
   // 被動卡:某一色落下的機率增加
   KINDS.forEach(function (name, k) {
-    CARDS.push({ id: 'favor' + k, tag: 'passive', name: name + '之眷顧', passive: true, kind: k, vals: [5, 10, 15, 20, 30],
+    CARDS.push({ id: 'favor' + k, tag: 'passive', name: name + '之眷顧', passive: true, kind: k, vals: [2, 5, 10, 20, 30],
       desc: function (v) { return '被動:落下的新方塊是「' + name + '」的機率 +' + v + '%。'; } });
   });
   var TAGS = { infect: '感染', clear: '消除', other: '特殊', passive: '被動' };
@@ -258,7 +263,9 @@
   var statusEl = document.getElementById('status');
   var offerEl = document.getElementById('offer'), offerList = document.getElementById('offerList');
 
-  var grid, score, best = 0, moves, nextAt, gap, lastAt, drawn, pendingOffers, boost, forced, log;
+  var COST_BASE = 50, COST_STEP = 25;       // 抽卡價格:第 1 次 50 金幣,之後每次多 25
+  var grid, score, best = 0, moves, coins, bought, drawn, pendingOffers, forced, log;
+  function cost(n) { return COST_BASE + COST_STEP * (n === undefined ? bought : n); }
   var hand;                                     // [{ card, lv, cd }]
   var busy = false, sel = null, armed = null;   // armed = { i: 手牌位置, picks: [] }
   try { best = +localStorage.getItem('match3.best') || 0; } catch (e) { /* 沒有也能玩 */ }
@@ -384,10 +391,9 @@
 
   /* ---------- 計分 ---------- */
   function groupScore(n, shape) { return n * (n - 1) / 2 + (shape ? 5 : 0); }
-  function mult() { return boost.left > 0 ? boost.m : 1; }
   function addScore(p) {
     score += p;
-    while (score >= nextAt) { pendingOffers++; lastAt = nextAt; gap += 10; nextAt += gap; }
+    coins += p;                               // 得幾分就拿幾個金幣
     if (score > best) { best = score; try { localStorage.setItem('match3.best', String(best)); } catch (e) {} }
     hud();
   }
@@ -407,10 +413,10 @@
     document.getElementById('score').textContent = score;
     document.getElementById('best').textContent = best;
     document.getElementById('moves').textContent = moves;
-    document.getElementById('nextAt').textContent = nextAt;
-    document.getElementById('nextLeft').textContent = nextAt - score;
-    document.querySelector('#bar i').style.width = Math.min(100, (score - lastAt) / (nextAt - lastAt) * 100) + '%';
-    document.getElementById('boost').textContent = boost.left > 0 ? '×' + boost.m + ' 剩 ' + boost.left + ' 回合' : '';
+    document.getElementById('coins').textContent = coins;
+    var buy = document.getElementById('btnBuy'), has = pool().length > 0;
+    buy.textContent = has ? '抽卡(' + cost() + ' 金幣)' : '卡片都滿級了';
+    buy.disabled = !has || coins < cost();
     debug();
   }
 
@@ -418,11 +424,12 @@
   function debug() {
     var L = [], i;
     L.push('【分數】' + score + ' 分,第 ' + moves + ' 回合,最高 ' + best);
-    var later = [], a = nextAt, g = gap;
-    for (i = 0; i < 4; i++) { g += 10; a += g; later.push(a); }
-    L.push('【卡片門檻】已拿到 ' + drawn + ' 次三選一(待選 ' + pendingOffers + ')');
-    L.push('  下一次 ' + nextAt + ' 分,還差 ' + (nextAt - score) + ' 分;之後:' + later.join('、') + ' …(間距每次 +10)');
-    L.push('【得分倍率】' + (boost.left > 0 ? '×' + boost.m + ',剩 ' + boost.left + ' 回合' : '×1(沒有加倍)'));
+    var later = [];
+    for (i = 1; i <= 4; i++) later.push(cost(bought + i));
+    L.push('【金幣】' + coins + ' 個(得 1 分 = 1 金幣);已花 ' + (score - coins) + ' 個');
+    L.push('【抽卡】已用金幣抽 ' + bought + ' 次,三選一共出現 ' + drawn + ' 次(含測試抽卡)');
+    L.push('  這次價格 ' + cost() + ' 金幣,' + (coins >= cost() ? '可以抽' : '還差 ' + (cost() - coins) + ' 金幣') +
+      ';之後:' + later.join('、') + ' …(每次 +' + COST_STEP + ')');
     L.push('【召喚】' + (forced && forced.left > 0 ? '接下來 ' + forced.left + ' 顆固定是「' + KINDS[forced.k] + '」' : '無'));
     L.push('【落下機率】' + fallProbs().map(function (p, k) { return KINDS[k] + ' ' + pct(p); }).join(' '));
     var po = pool(), W = po.reduce(function (s, x) { return s + x.w; }, 0), cnt = [0, 0, 0, 0, 0];
@@ -472,7 +479,7 @@
     fresh.forEach(function (f) { f[0].el.style.transition = ''; place(f[0], f[1], f[2]); });
     return wait(300);
   }
-  // chain:已經發生過幾波(卡片直接消除算第 1 波)
+  // chain:已經發生過幾波
   async function resolve(chain) {
     for (;;) {
       var groups = findGroups();
@@ -480,9 +487,9 @@
       chain++;
       var cells = [];
       groups.forEach(function (g) {
-        var n = g.cells.length, m = mult(), pts = Math.ceil(groupScore(n, g.shape) * chain * m);
+        var n = g.cells.length, pts = groupScore(n, g.shape) * chain;
         note('第' + chain + '波 ' + KINDS[at(g.cells[0]).k] + ' ' + n + '顆:' + (n * (n - 1) / 2) + (g.shape ? '+5(L/T)' : '') +
-          ' ×連鎖' + chain + ' ×倍率' + m + ' = ' + pts);
+          ' ×連鎖' + chain + ' = ' + pts);
         floatText(g.cells, pts, chain > 1 ? '連鎖×' + chain : (g.shape ? 'L/T' : ''));
         addScore(pts);
         cells = cells.concat(g.cells);
@@ -500,14 +507,18 @@
     }
     hud();
   }
-  async function blast(cells, each) {
-    var m = mult(), pts = Math.ceil(cells.length * each * m);
-    note('卡片消除 ' + cells.length + '顆 ×每顆' + each + ' ×倍率' + m + ' = ' + pts);
-    floatText(cells, pts);
-    addScore(pts);
+  // 卡片直接消除:不給分。之後落下造成的消除照一般規則算(從第 1 波開始)
+  async function blast(cells) {
+    note('卡片消除 ' + cells.length + '顆(卡片本身不給分)');
     await removeCells(cells);
     await collapse();
-    await resolve(1);
+    await resolve(0);
+  }
+  // 離 p 最近的 v 顆同色方塊(包含 p 自己);v 不是數字就是全部
+  function nearestSame(p, v) {
+    var k = at(p).k, cells = allCells().filter(function (q) { return at(q).k === k; });
+    cells.sort(function (a, b) { return dist(a, p) - dist(b, p); });
+    return typeof v === 'number' ? cells.slice(0, v) : cells;
   }
   async function infect(p, shape) {
     var k = at(p).k, cells = around(p, shape);
@@ -522,10 +533,7 @@
     await resolve(0);
   }
   async function dye(p, lv, v) {
-    var from = at(p[0]).k, to = at(p[1]).k;
-    var cells = allCells().filter(function (q) { return at(q).k === from; });
-    cells.sort(function (a, b) { return dist(a, p[0]) - dist(b, p[0]); });
-    if (typeof v === 'number') cells = cells.slice(0, v);
+    var from = at(p[0]).k, to = at(p[1]).k, cells = nearestSame(p[0], v);
     note('染色 ' + cells.length + '顆 ' + KINDS[from] + ' → ' + KINDS[to]);
     cells.forEach(function (q) { setKind(at(q), to); });
     await wait(380);
@@ -551,7 +559,6 @@
     moves++;
     note('— 第 ' + moves + ' 回合 —');
     await resolve(0);
-    if (boost.left > 0) boost.left--;
     hand.forEach(function (h) { if (h.cd > 0) h.cd--; });
     renderHand(); hud();
     await runOffers();
@@ -717,13 +724,21 @@
       for (var c = 0; c < COLS; c++) { var g = makeGem(0); grid[r].push(g); place(g, r, c); }
     }
     arrange(false);
-    score = 0; moves = 0; gap = 30; lastAt = 0; nextAt = 30; drawn = 0; pendingOffers = 0;
-    hand = []; boost = { m: 1, left: 0 }; forced = null; log = []; armed = null; sel = null; busy = false;
+    score = 0; moves = 0; coins = 0; bought = 0; drawn = 0; pendingOffers = 0;
+    hand = []; forced = null; log = []; armed = null; sel = null; busy = false;
     renderHand(); hud(); say('');
   }
   document.getElementById('lnkNew').addEventListener('click', function (ev) {
     ev.preventDefault();
     if (!busy) newGame();
+  });
+  document.getElementById('btnBuy').addEventListener('click', async function () {
+    if (busy || coins < cost() || !pool().length) return;
+    busy = true; disarm();
+    note('— 抽卡:花 ' + cost() + ' 金幣 —');
+    coins -= cost(); bought++; pendingOffers++;
+    await runOffers();
+    busy = false;
   });
   document.getElementById('lnkDraw').addEventListener('click', async function (ev) {
     ev.preventDefault();
