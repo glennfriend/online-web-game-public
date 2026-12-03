@@ -208,7 +208,6 @@
   </div>
 
   <div class="actions" id="devPanel" hidden>
-    <button id="btnPeek" class="full" aria-pressed="false">顯示敵軍棋子:關</button>
     <span class="label">棋子樣式</span>
   </div>
 
@@ -230,7 +229,7 @@
       <li><strong>棋盤上的記號</strong>:橘色框是剛走的棋,橘色小圈是它原本的位置;交手後會出現「勝」「敗」「同」。棋盤邊緣的橘色橫條在下方表示輪到你。</li>
       <li>司令陣亡時,那一方的軍旗會亮出來。連續很久沒有交手會判和局。</li>
       <li>棋局會自動存起來,關掉再打開可以接著下;要放棄這一局就按右上角的「重來」。</li>
-      <li><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示敵軍棋子。</li>
+      <li style="margin-bottom:1.6em"><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示敵軍棋子。</li>
     </ul>
     <h2>對手</h2>
     <p style="margin:0">每一局隨機遇到一種性格的對手,這一局沒遇到的下一局才會出現:</p>
@@ -704,13 +703,14 @@
     document.getElementById('legend').innerHTML = html;
   }
 
-  /* ---------- 隱藏功能:點玩法說明裡的「點擊」兩個字才會出現(那兩個字看起來和一般文字一樣) ---------- */
-  var devPanel = document.getElementById('devPanel'), btnPeek = document.getElementById('btnPeek');
-  document.getElementById('lnkDev').addEventListener('click', function () { devPanel.hidden = !devPanel.hidden; });
-  btnPeek.addEventListener('click', function () {
+  /*
+   * ---------- 隱藏功能:點玩法說明裡的「點擊」兩個字(看起來和一般文字一樣) ----------
+   * 直接開關「看到敵軍的棋」;開著的時候,棋盤下方也會出現棋子樣式的選擇。
+   */
+  var devPanel = document.getElementById('devPanel');
+  document.getElementById('lnkDev').addEventListener('click', function () {
     peek = !peek;
-    btnPeek.setAttribute('aria-pressed', String(peek));
-    btnPeek.textContent = '顯示敵軍棋子:' + (peek ? '開' : '關');
+    devPanel.hidden = !peek;
     render();
   });
 

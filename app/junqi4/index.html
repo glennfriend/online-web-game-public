@@ -249,10 +249,6 @@
     <div class="actions">
       <button id="btnAgain" class="primary full" hidden>再玩一次</button>
     </div>
-    <!-- 隱藏功能:點玩法說明裡的「點擊」兩個字才會出現 -->
-    <div class="actions" id="devPanel" hidden style="margin-top:8px">
-      <button id="btnPeek" class="full" aria-pressed="false">顯示所有棋子</button>
-    </div>
   </div>
 
   <details>
@@ -283,7 +279,7 @@
       <li><strong>你的筆記</strong>:你的棋和敵人交手後,電腦會幫你把推得出來的事記在那顆敵棋上。淡淡的圖示加右上角的「+」表示「至少是這個等級」(例如你的團長撞上去輸了,對方就會標成「旅長 +」);標「?」表示也可能是地雷(它從沒動過);圖示不淡、沒有記號表示已經確定。點那顆棋,下方會用文字說明。隊友和別人交手的結果你看不到是什麼棋,所以不會記。</li>
       <li>司令陣亡時,那一家的軍旗會亮出來。連續很久沒有交手會判和局。</li>
       <li>棋局會自動存起來,關掉再打開可以接著下;要放棄這一局就按右上角的「重來」。</li>
-      <li><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示所有棋子。</li>
+      <li style="margin-bottom:1.6em"><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示所有棋子。</li>
     </ul>
   </details>
 </main>
@@ -881,12 +877,9 @@
   $('btnAgain').addEventListener('click', showSetup);
   $('btnMode').addEventListener('click', function () { setMode(mode === 'cross' ? 'big' : 'cross', true); });
 
-  // 隱藏功能:點玩法說明裡的「點擊」兩個字,開關面板(那兩個字看起來和一般文字一樣)
-  $('lnkDev').addEventListener('click', function () { $('devPanel').hidden = !$('devPanel').hidden; });
-  $('btnPeek').addEventListener('click', function () {
+  // 隱藏功能:點玩法說明裡的「點擊」兩個字,直接開關「看所有人的棋」(那兩個字看起來和一般文字一樣)
+  $('lnkDev').addEventListener('click', function () {
     peek = !peek;
-    this.setAttribute('aria-pressed', String(peek));
-    this.textContent = peek ? '隱藏別人的棋子' : '顯示所有棋子';
     if (state && !$('game').hidden) render();
   });
   $('lnkRestart').addEventListener('click', function (ev) { ev.preventDefault(); $('restartRow').hidden = !$('restartRow').hidden; });
