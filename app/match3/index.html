@@ -85,7 +85,12 @@
     text-shadow: 0 0 4px #000, 0 1px 2px #000; animation: rise .8s ease-out forwards;
   }
   .float small { font-size: 13px; margin-left: 3px; }
-  @keyframes rise { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -34px; } }
+  .notice {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; pointer-events: none;
+    padding: 12px 18px; border-radius: 12px; background: rgba(0,0,0,.78); color: #fff;
+    font-size: 16px; font-weight: 600; white-space: nowrap;
+  }
+  @keyframes rise{ from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -34px; } }
   body.aim #board { outline: 3px solid var(--accent); outline-offset: 2px; }
 
   #status { min-height: 22px; margin: 8px 2px; font-size: 14px; color: var(--muted); }
@@ -138,6 +143,7 @@
     <nav>
       <a href="#" id="lnkDraw">測試:抽卡</a>
       <a href="#" id="lnkCd">測試:冷卻歸零</a>
+      <a href="#" id="lnkDead">測試:無步可走</a>
       <a href="#" id="lnkNew">重新開始</a>
     </nav>
   </header>
@@ -177,7 +183,7 @@
       <li><b>金幣與抽卡</b>:得幾分就拿幾個金幣,花金幣抽卡(三選一),價格每抽一次就變貴。</li>
       <li><b>卡片</b>:卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。</li>
       <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。已經有的卡片只會再出現更高等級的,選了就直接升級。</li>
-      <li>沒有可以走的步時會自動洗牌。</li>
+      <li>沒有可以走的步時,版面中間會先顯示提示,1 秒後自動重新整理版面。</li>
     </ul>
     <b>卡片一覽(Lv1 / Lv2 / Lv3 / Lv4 / Lv5)</b>
     <ul id="cardList"></ul>
@@ -264,7 +270,7 @@
   var statusEl = document.getElementById('status');
   var offerEl = document.getElementById('offer'), offerList = document.getElementById('offerList');
 
-  var COST_BASE = 50, COST_STEP = 25;       // 抽卡價格:第 1 次 50 金幣,之後每次多 25
+  var COST_BASE = 15, COST_STEP = 25;       // 抽卡價格:第 1 次 15 金幣,之後每次多 25
   var grid, score, best = 0, moves, coins, bought, drawn, pendingOffers, forced, log;
   function cost(n) { return COST_BASE + COST_STEP * (n === undefined ? bought : n); }
   var hand;                                     // [{ card, lv, cd }]
@@ -480,6 +486,20 @@
     fresh.forEach(function (f) { f[0].el.style.transition = ''; place(f[0], f[1], f[2]); });
     return wait(300);
   }
+  // 無步可走:先在版面中間提示,1 秒後才重新整理
+  async function reshuffle() {
+    say('沒有可以走的步。');
+    note('沒有可以走的步 → 1 秒後重新整理版面');
+    var box = document.createElement('div');
+    box.className = 'notice';
+    box.textContent = '沒有可以消的了,重新整理版面…';
+    boardEl.appendChild(box);
+    await wait(1000);
+    box.remove();
+    arrange(true);
+    await wait(300);
+    say('');
+  }
   // chain:已經發生過幾波
   async function resolve(chain) {
     for (;;) {
@@ -499,13 +519,7 @@
       await removeCells(cells);
       await collapse();
     }
-    if (!hasMove()) {
-      say('沒有可以走的步,洗牌。');
-      note('沒有可以走的步 → 洗牌');
-      await wait(400);
-      arrange(true);
-      await wait(300);
-    }
+    if (!hasMove()) await reshuffle();
     hud();
   }
   // 卡片直接消除:不給分。之後落下造成的消除照一般規則算(從第 1 波開始)
@@ -754,6 +768,14 @@
     if (busy) return;
     busy = true; pendingOffers++;
     await runOffers();
+    busy = false;
+  });
+  document.getElementById('lnkDead').addEventListener('click', async function (ev) {
+    ev.preventDefault();
+    if (busy) return;
+    busy = true; disarm();
+    await reshuffle();
+    hud();
     busy = false;
   });
   document.getElementById('lnkCd').addEventListener('click', function (ev) {
