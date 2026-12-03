@@ -25,10 +25,10 @@
   }
   main { width: 100%; max-width: 440px; }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-  header nav { display: flex; gap: 16px; }
-  header a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  header nav { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+  header a { color: var(--muted); text-decoration: none; font-size: 13px; }
   header a:hover { color: var(--accent); }
-  h1 { margin: 0; font-size: 22px; letter-spacing: 2px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: 2px; white-space: nowrap; }
 
   /* 上方:分數區 */
   #hud {
@@ -40,6 +40,7 @@
   #hud .side { text-align: right; font-size: 13px; color: var(--muted); line-height: 1.6; font-variant-numeric: tabular-nums; }
   #hud .side b { color: var(--ink); font-weight: 600; }
   #nextRow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  #nextRow b { color: var(--ink); }
   #bar { flex: 1; height: 8px; border-radius: 4px; background: var(--board); overflow: hidden; }
   #bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
   #boost { color: var(--ok); font-weight: 600; }
@@ -56,21 +57,19 @@
     padding: 5px; transition: transform .26s ease-in;
   }
   .gem i {
-    display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
-    border-radius: 50%; font-style: normal; font-weight: 700; color: #fff;
-    font-size: min(7.2vw, 30px);
+    display: block; width: 100%; height: 100%; border-radius: 50%;
     box-shadow: inset 0 -4px 0 rgba(0,0,0,.18), inset 0 3px 0 rgba(255,255,255,.28);
     transition: transform .2s, opacity .2s, background-color .25s;
   }
   .gem.sel i { outline: 3px solid var(--ink); outline-offset: 1px; transform: scale(1.08); }
   .gem.pop i { transform: scale(0); opacity: 0; }
   .gem.flash i { transform: scale(1.18); }
-  .k0 { background: #e9b824; color: #4a3600 !important; }  /* 光 */
-  .k1 { background: #7448c2; }                              /* 暗 */
-  .k2 { background: #de4a35; }                              /* 火 */
-  .k3 { background: #3489dc; }                              /* 水 */
-  .k4 { background: #3a9d55; }                              /* 木 */
-  .k5 { background: #e86fa4; }                              /* 心 */
+  .k0 { background: #e9b824; }  /* 光 */
+  .k1 { background: #7448c2; }  /* 暗 */
+  .k2 { background: #de4a35; }  /* 火 */
+  .k3 { background: #3489dc; }  /* 水 */
+  .k4 { background: #3a9d55; }  /* 木 */
+  .k5 { background: #e86fa4; }  /* 心 */
 
   .float {
     position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 3;
@@ -92,8 +91,14 @@
   }
   #hand .card { padding: 8px 10px; font-size: 14px; min-height: 40px; }
   #hand .card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+  #hand .card:disabled { cursor: default; }
+  #hand .card.cooling { opacity: .5; }
   .card .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 8px; margin-right: 6px; color: #fff; }
-  .t-infect { background: #7448c2; } .t-clear { background: #de4a35; } .t-other { background: #3a9d55; }
+  .card .lv { font-size: 12px; font-weight: 700; margin-left: 5px; color: var(--accent); }
+  #hand .card[aria-pressed="true"] .lv { color: #fff; }
+  .card .cd { font-size: 12px; margin-left: 5px; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .t-infect { background: #7448c2; } .t-clear { background: #de4a35; } .t-other { background: #3a9d55; } .t-passive { background: #7a7f89; }
 
   /* 三選一 */
   #offer {
@@ -101,16 +106,21 @@
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
   #offer[hidden] { display: none; }
-  #offer .box { width: 100%; max-width: 420px; background: var(--bg); border-radius: 14px; padding: 16px; }
+  #offer .box { width: 100%; max-width: 420px; max-height: 100%; overflow: auto; background: var(--bg); border-radius: 14px; padding: 16px; }
   #offer h2 { margin: 0 0 12px; font-size: 18px; }
   #offer .card { display: block; width: 100%; padding: 12px 14px; margin-bottom: 8px; }
   #offer .card strong { font-size: 17px; }
   #offer .card span.d { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+  #offer .card span.dbg { display: block; margin-top: 4px; font-size: 12px; color: var(--accent); font-family: Consolas, monospace; }
 
-  details { font-size: 14px; color: var(--muted); line-height: 1.7; }
+  details { font-size: 14px; color: var(--muted); line-height: 1.7; margin-bottom: 8px; }
   details summary { cursor: pointer; color: var(--ink); }
   details ul { margin: 6px 0 10px; padding-left: 20px; }
   details b { color: var(--ink); }
+  #dbg {
+    margin: 6px 0 0; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; background: var(--panel);
+    font: 12px/1.6 Consolas, "Microsoft JhengHei", monospace; white-space: pre-wrap; color: var(--ink);
+  }
 </style>
 </head>
 <body>
@@ -119,6 +129,7 @@
     <h1>元素消消</h1>
     <nav>
       <a href="#" id="lnkDraw">測試:抽卡</a>
+      <a href="#" id="lnkCd">測試:冷卻歸零</a>
       <a href="#" id="lnkNew">重新開始</a>
     </nav>
   </header>
@@ -128,11 +139,11 @@
       <div id="score">0</div>
       <div class="side">
         <div>最高 <b id="best">0</b></div>
-        <div>步數 <b id="moves">0</b></div>
+        <div>回合 <b id="moves">0</b></div>
       </div>
     </div>
     <div id="nextRow">
-      <span>下一張卡片 <b id="nextAt">0</b> 分</span>
+      <span>下一張卡片 <b id="nextAt">0</b> 分(還差 <b id="nextLeft">0</b>)</span>
       <div id="bar"><i></i></div>
       <span id="boost"></span>
     </div>
@@ -142,18 +153,24 @@
   <div id="status" role="status" aria-live="polite"></div>
   <div id="hand"></div>
 
+  <details open>
+    <summary>除錯資訊</summary>
+    <pre id="dbg"></pre>
+  </details>
+
   <details>
     <summary>玩法與計分</summary>
     <ul>
-      <li>滑動(或先點一顆、再點隔壁一顆)交換相鄰的兩顆,橫或直連成 3 顆以上同色就會消除。換了沒有消除會換回來。</li>
+      <li>滑動(或先點一顆、再點隔壁一顆)交換相鄰的兩顆,橫或直連成 3 顆以上同色就會消除。換了沒有消除會換回來。成功交換一次算 1 回合。</li>
       <li><b>一組的分數</b>:3 顆 3 分、4 顆 6 分、5 顆 10 分、6 顆 15 分、7 顆 21 分……(n 顆 = n×(n−1)÷2)。</li>
       <li><b>L 形 / T 形</b>(同一組同時有橫排和直排):再加 5 分。</li>
       <li><b>連鎖</b>:落下後又消除,第 2 波 ×2、第 3 波 ×3,依此類推。</li>
       <li><b>卡片直接消掉的方塊</b>:每顆 1 分,之後落下造成的消除從連鎖 ×2 開始算。</li>
-      <li>分數達標就能從三張卡片選一張,放在版面下方,隨時可用(不算步數)。點卡片後再點版面;再點一次卡片可取消。</li>
+      <li><b>卡片</b>:分數達標就能三選一。卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。</li>
+      <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。已經有的卡片只會再出現更高等級的,選了就直接升級。</li>
       <li>沒有可以走的步時會自動洗牌。</li>
     </ul>
-    <b>卡片一覽</b>
+    <b>卡片一覽(Lv1 / Lv2 / Lv3 / Lv4 / Lv5)</b>
     <ul id="cardList"></ul>
   </details>
 </main>
@@ -170,33 +187,79 @@
   'use strict';
   var COLS = 6, ROWS = 5;
   var KINDS = ['光', '暗', '火', '水', '木', '心'];
+  var COOLDOWN = 5;                         // 主動卡用過後要等幾回合
+  var LEVEL_P = [67, 20, 9, 3, 1];          // 三選一時 Lv1 ~ Lv5 的出現機率(%)
   var CROSS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   var DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
-  var RING = CROSS.concat(DIAG);
 
-  // need:要在版面上點幾顆(0 = 拿到就能直接用)
+  // 十字 / X 字:每個方向延伸 len 格
+  function arms(dirs, len) {
+    var out = [];
+    dirs.forEach(function (d) { for (var i = 1; i <= len; i++) out.push([d[0] * i, d[1] * i]); });
+    return out;
+  }
+  // 方型:Lv1 一圈 8 顆,之後往外長:12、20、24、28 顆
+  function square(lv) {
+    var out = [];
+    for (var dr = -3; dr <= 3; dr++) for (var dc = -3; dc <= 3; dc++) {
+      if (!dr && !dc) continue;
+      var m = Math.max(Math.abs(dr), Math.abs(dc)), s = Math.abs(dr) + Math.abs(dc);
+      var ok = lv === 1 ? m <= 1 : lv === 2 ? (m <= 1 || s <= 2) : lv === 3 ? (m <= 2 && s <= 3) : lv === 4 ? m <= 2 : (m <= 2 || s <= 3);
+      if (ok) out.push([dr, dc]);
+    }
+    return out;
+  }
+
+  // need:要在版面上點幾顆(0 = 點卡片就直接發動)
+  // vals:Lv1 ~ Lv5 的數值;desc(v):把數值代進說明;run(點的格子, 等級, 數值)
   var CARDS = [
-    { id: 'infect+', tag: 'infect', name: '感染‧十字', need: 1, desc: '點一顆,上下左右 4 顆變成和它同色。', run: function (p) { return infect(p[0], CROSS); } },
-    { id: 'infectx', tag: 'infect', name: '感染‧X 字', need: 1, desc: '點一顆,斜角 4 顆變成和它同色。', run: function (p) { return infect(p[0], DIAG); } },
-    { id: 'infecto', tag: 'infect', name: '感染‧方型', need: 1, desc: '點一顆,周圍一圈 8 顆變成和它同色。', run: function (p) { return infect(p[0], RING); } },
-    { id: 'clear+', tag: 'clear', name: '消除‧十字', need: 1, desc: '點一顆,消除它和上下左右共 5 顆。', run: function (p) { return blast(around(p[0], CROSS)); } },
-    { id: 'clearx', tag: 'clear', name: '消除‧X 字', need: 1, desc: '點一顆,消除它和斜角共 5 顆。', run: function (p) { return blast(around(p[0], DIAG)); } },
-    { id: 'clearo', tag: 'clear', name: '消除‧方型', need: 1, desc: '點一顆,消除以它為中心的 3×3 共 9 顆。', run: function (p) { return blast(around(p[0], RING)); } },
-    { id: 'clearrow', tag: 'clear', name: '消除‧橫排', need: 1, desc: '點一顆,消除它所在的一整橫排。', run: function (p) { return blast(allCells().filter(function (q) { return q[0] === p[0][0]; })); } },
-    { id: 'clearcol', tag: 'clear', name: '消除‧直排', need: 1, desc: '點一顆,消除它所在的一整直排。', run: function (p) { return blast(allCells().filter(function (q) { return q[1] === p[0][1]; })); } },
-    { id: 'purify', tag: 'clear', name: '淨化', need: 1, desc: '點一顆,版面上所有同色的方塊全部消除。', run: function (p) { var k = at(p[0]).k; return blast(allCells().filter(function (q) { return at(q).k === k; })); } },
-    { id: 'dye', tag: 'other', name: '染色', need: 2, desc: '先點一顆、再點另一顆不同色的:第一種顏色全部變成第二種顏色。', hint2: '再點一顆要變成的顏色', run: dye },
-    { id: 'teleport', tag: 'other', name: '傳送', need: 2, desc: '任意兩顆交換位置,不用相鄰、也不用能消除。', hint2: '再點要交換的另一顆', run: teleport },
-    { id: 'summon', tag: 'other', name: '召喚', need: 1, desc: '點一顆,接下來落下的 8 顆新方塊都是這個顏色。', run: function (p) { forced = { k: at(p[0]).k, left: 8 }; say('接下來落下的 8 顆都是「' + KINDS[forced.k] + '」。'); return Promise.resolve(); } },
-    { id: 'double', tag: 'other', name: '加倍', need: 0, desc: '接下來 3 步,所有得分 ×2。', run: function () { boostLeft += 3; hud(); return Promise.resolve(); } }
+    { id: 'infect+', tag: 'infect', name: '感染‧十字', need: 1, vals: [1, 2, 3, 4, 5],
+      desc: function (v) { return '點一顆,上下左右各 ' + v + ' 格變成和它同色。'; },
+      run: function (p, lv) { return infect(p[0], arms(CROSS, lv)); } },
+    { id: 'infectx', tag: 'infect', name: '感染‧X 字', need: 1, vals: [1, 2, 3, 4, 5],
+      desc: function (v) { return '點一顆,四個斜角方向各 ' + v + ' 格變成和它同色。'; },
+      run: function (p, lv) { return infect(p[0], arms(DIAG, lv)); } },
+    { id: 'infecto', tag: 'infect', name: '感染‧方型', need: 1, vals: [8, 12, 20, 24, 28],
+      desc: function (v) { return '點一顆,周圍 ' + v + ' 顆變成和它同色。'; },
+      run: function (p, lv) { return infect(p[0], square(lv)); } },
+    { id: 'clear+', tag: 'clear', name: '消除‧十字', need: 1, vals: [1, 2, 3, 4, 5],
+      desc: function (v) { return '點一顆,消除它和上下左右各 ' + v + ' 格。'; },
+      run: function (p, lv) { return blast(around(p[0], arms(CROSS, lv)), 1); } },
+    { id: 'clearx', tag: 'clear', name: '消除‧X 字', need: 1, vals: [1, 2, 3, 4, 5],
+      desc: function (v) { return '點一顆,消除它和四個斜角方向各 ' + v + ' 格。'; },
+      run: function (p, lv) { return blast(around(p[0], arms(DIAG, lv)), 1); } },
+    { id: 'clearo', tag: 'clear', name: '消除‧方型', need: 1, vals: [9, 13, 21, 25, 29],
+      desc: function (v) { return '點一顆,消除以它為中心的 ' + v + ' 顆。'; },
+      run: function (p, lv) { return blast(around(p[0], square(lv)), 1); } },
+    { id: 'purify', tag: 'clear', name: '淨化', need: 1, vals: [1, 2, 3, 4, 6],
+      desc: function (v) { return '點一顆,版面上所有同色的全部消除,每顆 ' + v + ' 分。'; },
+      run: function (p, lv, v) { var k = at(p[0]).k; return blast(allCells().filter(function (q) { return at(q).k === k; }), v); } },
+    { id: 'dye', tag: 'other', name: '染色', need: 2, vals: [3, 5, 7, 10, '全部'], hint2: '再點一顆要變成的顏色',
+      desc: function (v) { return '先點一顆、再點另一顆不同色的:離第一顆最近的 ' + v + ' 顆同色方塊變成第二種顏色。'; },
+      run: dye },
+    { id: 'teleport', tag: 'other', name: '傳送', need: 2, vals: [2, 3, 4, 6, '不限'], hint2: '再點要交換的另一顆',
+      desc: function (v) { return '兩顆交換位置,不用能消除;距離(橫 + 直的格數)最多 ' + v + ' 格。'; },
+      run: teleport },
+    { id: 'summon', tag: 'other', name: '召喚', need: 1, vals: [4, 6, 8, 11, 15],
+      desc: function (v) { return '點一顆,接下來落下的 ' + v + ' 顆新方塊都是這個顏色。'; },
+      run: function (p, lv, v) { forced = { k: at(p[0]).k, left: v }; say('接下來落下的 ' + v + ' 顆都是「' + KINDS[forced.k] + '」。'); return Promise.resolve(); } },
+    { id: 'double', tag: 'other', name: '加倍', need: 0, vals: [1.5, 2, 2.5, 3, 4],
+      desc: function (v) { return '接下來 2 回合,所有得分 ×' + v + '。'; },
+      run: function (p, lv, v) { boost = { m: v, left: 2 }; return Promise.resolve(); } }
   ];
-  var TAGS = { infect: '感染', clear: '消除', other: '特殊' };
+  // 被動卡:某一色落下的機率增加
+  KINDS.forEach(function (name, k) {
+    CARDS.push({ id: 'favor' + k, tag: 'passive', name: name + '之眷顧', passive: true, kind: k, vals: [5, 10, 15, 20, 30],
+      desc: function (v) { return '被動:落下的新方塊是「' + name + '」的機率 +' + v + '%。'; } });
+  });
+  var TAGS = { infect: '感染', clear: '消除', other: '特殊', passive: '被動' };
 
   var boardEl = document.getElementById('board'), handEl = document.getElementById('hand');
   var statusEl = document.getElementById('status');
   var offerEl = document.getElementById('offer'), offerList = document.getElementById('offerList');
 
-  var grid, score, best = 0, moves, nextAt, gap, lastAt, pendingOffers, hand, boostLeft, forced;
+  var grid, score, best = 0, moves, nextAt, gap, lastAt, drawn, pendingOffers, boost, forced, log;
+  var hand;                                     // [{ card, lv, cd }]
   var busy = false, sel = null, armed = null;   // armed = { i: 手牌位置, picks: [] }
   try { best = +localStorage.getItem('match3.best') || 0; } catch (e) { /* 沒有也能玩 */ }
 
@@ -204,6 +267,7 @@
   function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   function at(p) { return grid[p[0]][p[1]]; }
   function inside(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
+  function dist(a, b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); }
   function allCells() {
     var out = [];
     for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) out.push([r, c]);
@@ -215,6 +279,9 @@
     return out;
   }
   function say(t) { statusEl.textContent = t || ''; }
+  function note(t) { log.push(t); if (log.length > 14) log.shift(); }
+  function pct(x) { return (Math.round(x * 1000) / 10) + '%'; }
+  function owned(id) { for (var i = 0; i < hand.length; i++) if (hand[i].card.id === id) return hand[i]; return null; }
 
   /* ---------- 方塊 ---------- */
   function makeGem(k) {
@@ -226,11 +293,23 @@
     setKind(g, k);
     return g;
   }
-  function setKind(g, k) { g.k = k; g.face.className = 'k' + k; g.face.textContent = KINDS[k]; }
+  function setKind(g, k) { g.k = k; g.face.className = 'k' + k; }
   function place(g, r, c) { g.el.style.transform = 'translate(' + (c * 100) + '%,' + (r * 100) + '%)'; }
+  // 每一色落下的機率:平均 1/6,加上自己眷顧卡的加成;別的顏色加了多少,就由其餘五色平均分攤扣掉。
+  // 只有一張眷顧卡時剛好是 16.7% + 加成。扣到變負數的當 0,最後再換算成合計 100%。
+  function fallProbs() {
+    var n = KINDS.length;
+    var bonus = KINDS.map(function (_, k) { var h = owned('favor' + k); return h ? h.card.vals[h.lv - 1] / 100 : 0; });
+    var total = bonus.reduce(function (a, b) { return a + b; }, 0);
+    var raw = bonus.map(function (b) { return Math.max(0, 1 / n + b - (total - b) / (n - 1)); });
+    var sum = raw.reduce(function (a, b) { return a + b; }, 0);
+    return raw.map(function (x) { return x / sum; });
+  }
   function newKind() {
     if (forced && forced.left > 0) { forced.left--; return forced.k; }
-    return rnd(KINDS.length);
+    var p = fallProbs(), x = Math.random();
+    for (var k = 0; k < p.length; k++) { x -= p[k]; if (x < 0) return k; }
+    return p.length - 1;
   }
 
   /* ---------- 找出可消除的組 ---------- */
@@ -305,14 +384,14 @@
 
   /* ---------- 計分 ---------- */
   function groupScore(n, shape) { return n * (n - 1) / 2 + (shape ? 5 : 0); }
-  function mult() { return boostLeft > 0 ? 2 : 1; }
+  function mult() { return boost.left > 0 ? boost.m : 1; }
   function addScore(p) {
     score += p;
     while (score >= nextAt) { pendingOffers++; lastAt = nextAt; gap += 10; nextAt += gap; }
     if (score > best) { best = score; try { localStorage.setItem('match3.best', String(best)); } catch (e) {} }
     hud();
   }
-  function floatText(cells, pts, note) {
+  function floatText(cells, pts, text) {
     var r = 0, c = 0;
     cells.forEach(function (p) { r += p[0]; c += p[1]; });
     var el = document.createElement('div');
@@ -320,7 +399,7 @@
     el.style.left = ((c / cells.length + 0.5) / COLS * 100) + '%';
     el.style.top = ((r / cells.length + 0.5) / ROWS * 100) + '%';
     el.textContent = '+' + pts;
-    if (note) { var s = document.createElement('small'); s.textContent = note; el.appendChild(s); }
+    if (text) { var s = document.createElement('small'); s.textContent = text; el.appendChild(s); }
     boardEl.appendChild(el);
     setTimeout(function () { el.remove(); }, 820);
   }
@@ -329,8 +408,39 @@
     document.getElementById('best').textContent = best;
     document.getElementById('moves').textContent = moves;
     document.getElementById('nextAt').textContent = nextAt;
+    document.getElementById('nextLeft').textContent = nextAt - score;
     document.querySelector('#bar i').style.width = Math.min(100, (score - lastAt) / (nextAt - lastAt) * 100) + '%';
-    document.getElementById('boost').textContent = boostLeft > 0 ? '×2 剩 ' + boostLeft + ' 步' : '';
+    document.getElementById('boost').textContent = boost.left > 0 ? '×' + boost.m + ' 剩 ' + boost.left + ' 回合' : '';
+    debug();
+  }
+
+  /* ---------- 除錯資訊 ---------- */
+  function debug() {
+    var L = [], i;
+    L.push('【分數】' + score + ' 分,第 ' + moves + ' 回合,最高 ' + best);
+    var later = [], a = nextAt, g = gap;
+    for (i = 0; i < 4; i++) { g += 10; a += g; later.push(a); }
+    L.push('【卡片門檻】已拿到 ' + drawn + ' 次三選一(待選 ' + pendingOffers + ')');
+    L.push('  下一次 ' + nextAt + ' 分,還差 ' + (nextAt - score) + ' 分;之後:' + later.join('、') + ' …(間距每次 +10)');
+    L.push('【得分倍率】' + (boost.left > 0 ? '×' + boost.m + ',剩 ' + boost.left + ' 回合' : '×1(沒有加倍)'));
+    L.push('【召喚】' + (forced && forced.left > 0 ? '接下來 ' + forced.left + ' 顆固定是「' + KINDS[forced.k] + '」' : '無'));
+    L.push('【落下機率】' + fallProbs().map(function (p, k) { return KINDS[k] + ' ' + pct(p); }).join(' '));
+    var po = pool(), W = po.reduce(function (s, x) { return s + x.w; }, 0), cnt = [0, 0, 0, 0, 0];
+    po.forEach(function (x) { cnt[x.lv - 1]++; });
+    L.push('【卡片等級機率】設定值:' + LEVEL_P.map(function (p, i) { return 'Lv' + (i + 1) + ' ' + p + '%'; }).join(' '));
+    L.push('  目前實際:' + (W ? cnt.map(function (n, i) { return 'Lv' + (i + 1) + ' ' + pct(n * LEVEL_P[i] / W) + '(' + n + '種)'; }).join(' ') : '沒有可以出的卡片了'));
+    L.push('  (已有的卡片只會出更高等級,所以實際機率會跟著變)');
+    L.push('【手牌】' + (hand.length ? '主動卡冷卻 ' + COOLDOWN + ' 回合' : '(沒有)'));
+    hand.forEach(function (h) {
+      var c = h.card;
+      L.push('  ' + c.name + ' Lv' + h.lv + ' | ' + (c.passive ? '被動' : h.cd > 0 ? '冷卻中,還要 ' + h.cd + ' 回合' : '可以用'));
+      L.push('    現在:' + c.desc(c.vals[h.lv - 1]));
+      L.push('    ' + (h.lv < 5 ? '下一級 Lv' + (h.lv + 1) + ':' + c.desc(c.vals[h.lv]) : '已經是最高級'));
+    });
+    L.push('【最近得分】');
+    if (!log.length) L.push('  (還沒有)');
+    log.forEach(function (t) { L.push('  ' + t); });
+    document.getElementById('dbg').textContent = L.join('\n');
   }
 
   /* ---------- 消除、落下、連鎖 ---------- */
@@ -370,7 +480,9 @@
       chain++;
       var cells = [];
       groups.forEach(function (g) {
-        var pts = groupScore(g.cells.length, g.shape) * chain * mult();
+        var n = g.cells.length, m = mult(), pts = Math.ceil(groupScore(n, g.shape) * chain * m);
+        note('第' + chain + '波 ' + KINDS[at(g.cells[0]).k] + ' ' + n + '顆:' + (n * (n - 1) / 2) + (g.shape ? '+5(L/T)' : '') +
+          ' ×連鎖' + chain + ' ×倍率' + m + ' = ' + pts);
         floatText(g.cells, pts, chain > 1 ? '連鎖×' + chain : (g.shape ? 'L/T' : ''));
         addScore(pts);
         cells = cells.concat(g.cells);
@@ -381,13 +493,16 @@
     }
     if (!hasMove()) {
       say('沒有可以走的步,洗牌。');
+      note('沒有可以走的步 → 洗牌');
       await wait(400);
       arrange(true);
       await wait(300);
     }
+    hud();
   }
-  async function blast(cells) {
-    var pts = cells.length * mult();
+  async function blast(cells, each) {
+    var m = mult(), pts = Math.ceil(cells.length * each * m);
+    note('卡片消除 ' + cells.length + '顆 ×每顆' + each + ' ×倍率' + m + ' = ' + pts);
     floatText(cells, pts);
     addScore(pts);
     await removeCells(cells);
@@ -395,8 +510,9 @@
     await resolve(1);
   }
   async function infect(p, shape) {
-    var k = at(p).k;
-    around(p, shape).forEach(function (q) {
+    var k = at(p).k, cells = around(p, shape);
+    note('感染 ' + (cells.length - 1) + '顆 → ' + KINDS[k]);
+    cells.forEach(function (q) {
       var g = at(q);
       setKind(g, k);
       g.el.classList.add('flash');
@@ -405,9 +521,13 @@
     await wait(380);
     await resolve(0);
   }
-  async function dye(p) {
+  async function dye(p, lv, v) {
     var from = at(p[0]).k, to = at(p[1]).k;
-    allCells().forEach(function (q) { if (at(q).k === from) setKind(at(q), to); });
+    var cells = allCells().filter(function (q) { return at(q).k === from; });
+    cells.sort(function (a, b) { return dist(a, p[0]) - dist(b, p[0]); });
+    if (typeof v === 'number') cells = cells.slice(0, v);
+    note('染色 ' + cells.length + '顆 ' + KINDS[from] + ' → ' + KINDS[to]);
+    cells.forEach(function (q) { setKind(at(q), to); });
     await wait(380);
     await resolve(0);
   }
@@ -429,9 +549,11 @@
       return;
     }
     moves++;
+    note('— 第 ' + moves + ' 回合 —');
     await resolve(0);
-    if (boostLeft > 0) boostLeft--;
-    hud();
+    if (boost.left > 0) boost.left--;
+    hand.forEach(function (h) { if (h.cd > 0) h.cd--; });
+    renderHand(); hud();
     await runOffers();
     busy = false;
   }
@@ -442,24 +564,31 @@
   }
   function tap(p) {
     if (armed) { cardPick(p); return; }
-    if (sel && Math.abs(sel[0] - p[0]) + Math.abs(sel[1] - p[1]) === 1) { trySwap(sel, p); return; }
+    if (sel && dist(sel, p) === 1) { trySwap(sel, p); return; }
     select(sel && sel[0] === p[0] && sel[1] === p[1] ? null : p);
   }
 
   /* ---------- 卡片 ---------- */
-  function cardButton(card) {
+  function cardButton(card, lv) {
     var b = document.createElement('button'), t = document.createElement('span');
     b.className = 'card';
     t.className = 'tag t-' + card.tag; t.textContent = TAGS[card.tag];
     b.appendChild(t);
+    if (card.passive) { var d = document.createElement('span'); d.className = 'dot k' + card.kind; b.appendChild(d); }
+    var s = document.createElement('strong'); s.textContent = card.name; b.appendChild(s);
+    var l = document.createElement('span'); l.className = 'lv'; l.textContent = 'Lv' + lv; b.appendChild(l);
     return b;
   }
   function renderHand() {
     handEl.innerHTML = '';
-    hand.forEach(function (card, i) {
-      var b = cardButton(card);
-      b.appendChild(document.createTextNode(card.name));
-      b.title = card.desc;
+    hand.forEach(function (h, i) {
+      var b = cardButton(h.card, h.lv);
+      b.title = h.card.desc(h.card.vals[h.lv - 1]);
+      if (h.card.passive) b.disabled = true;
+      else if (h.cd > 0) {
+        b.disabled = true; b.classList.add('cooling');
+        var c = document.createElement('span'); c.className = 'cd'; c.textContent = '冷卻 ' + h.cd; b.appendChild(c);
+      }
       b.setAttribute('aria-pressed', String(!!armed && armed.i === i));
       b.addEventListener('click', function () { cardClick(i); });
       handEl.appendChild(b);
@@ -468,49 +597,76 @@
   }
   function disarm() { armed = null; select(null); renderHand(); }
   function cardClick(i) {
-    if (busy) return;
+    var h = hand[i];
+    if (busy || h.card.passive || h.cd > 0) return;
     if (armed && armed.i === i) { disarm(); say(''); return; }
-    var card = hand[i];
     select(null);
-    if (card.need === 0) { armed = { i: i, picks: [] }; useCard(); return; }
     armed = { i: i, picks: [] };
+    if (h.card.need === 0) { useCard(); return; }
     renderHand();
-    say(card.name + ':' + card.desc);
+    say(h.card.name + ' Lv' + h.lv + ':' + h.card.desc(h.card.vals[h.lv - 1]));
   }
   function cardPick(p) {
-    var card = hand[armed.i];
+    var h = hand[armed.i], card = h.card, v = card.vals[h.lv - 1];
     if (armed.picks.length) {
       var first = armed.picks[0];
       if (first[0] === p[0] && first[1] === p[1]) return;
       if (card.id === 'dye' && at(first).k === at(p).k) { say('要點一顆不同顏色的。'); return; }
+      if (card.id === 'teleport' && typeof v === 'number' && dist(first, p) > v) { say('太遠了:這張卡最多 ' + v + ' 格,這顆距離 ' + dist(first, p) + ' 格。'); return; }
     }
     armed.picks.push(p);
     if (armed.picks.length < card.need) { select(p); say(card.name + ':' + card.hint2); return; }
     useCard();
   }
   async function useCard() {
-    var card = hand[armed.i], picks = armed.picks;
+    var h = hand[armed.i], picks = armed.picks;
     busy = true;
-    hand.splice(armed.i, 1);
+    h.cd = COOLDOWN;
     armed = null; select(null); renderHand();
-    say('使用「' + card.name + '」');
-    await card.run(picks);
+    say('使用「' + h.card.name + ' Lv' + h.lv + '」');
+    note('— 卡片:' + h.card.name + ' Lv' + h.lv + ' —');
+    await h.card.run(picks, h.lv, h.card.vals[h.lv - 1]);
+    hud();
     await runOffers();
     busy = false;
   }
+  // 現在可以出現的(卡片, 等級):已有的卡片只留更高等級
+  function pool() {
+    var out = [];
+    CARDS.forEach(function (card) {
+      var h = owned(card.id);
+      for (var lv = (h ? h.lv : 0) + 1; lv <= 5; lv++) out.push({ card: card, lv: lv, w: LEVEL_P[lv - 1] });
+    });
+    return out;
+  }
   function offerOnce() {
+    var po = pool(), W0 = po.reduce(function (s, x) { return s + x.w; }, 0), cnt = [0, 0, 0, 0, 0], picks = [];
+    po.forEach(function (x) { cnt[x.lv - 1]++; });
+    while (picks.length < 3 && po.length) {
+      var W = po.reduce(function (s, x) { return s + x.w; }, 0), x = Math.random() * W, pick = po[po.length - 1];
+      for (var i = 0; i < po.length; i++) { x -= po[i].w; if (x < 0) { pick = po[i]; break; } }
+      picks.push(pick);
+      po = po.filter(function (y) { return y.card !== pick.card; });   // 同一次三選一不會出現兩張同樣的卡
+    }
+    if (!picks.length) return Promise.resolve();
+    drawn++;
     return new Promise(function (done) {
-      var pool = CARDS.slice(), picks = [];
-      while (picks.length < 3) picks.push(pool.splice(rnd(pool.length), 1)[0]);
       offerList.innerHTML = '';
-      picks.forEach(function (card) {
-        var b = cardButton(card), s = document.createElement('strong'), d = document.createElement('span');
-        s.textContent = card.name; d.className = 'd'; d.textContent = card.desc;
-        b.appendChild(s); b.appendChild(d);
+      picks.forEach(function (pk) {
+        var card = pk.card, h = owned(card.id), b = cardButton(card, pk.lv);
+        var d = document.createElement('span'), g = document.createElement('span');
+        d.className = 'd';
+        d.textContent = (h ? '升級 Lv' + h.lv + ' → Lv' + pk.lv + ':' : '新卡片:') + card.desc(card.vals[pk.lv - 1]) +
+          (card.passive ? '' : '(冷卻 ' + COOLDOWN + ' 回合)');
+        g.className = 'dbg';
+        g.textContent = 'Lv' + pk.lv + ' 設定 ' + LEVEL_P[pk.lv - 1] + '%,這次實際 ' + pct(cnt[pk.lv - 1] * pk.w / W0) +
+          '(' + cnt[pk.lv - 1] + ' 種可出);這張 ' + pct(pk.w / W0);
+        b.appendChild(d); b.appendChild(g);
         b.addEventListener('click', function () {
           offerEl.hidden = true;
-          hand.push(card);
-          renderHand();
+          if (h) { note('升級:' + card.name + ' Lv' + h.lv + ' → Lv' + pk.lv); h.lv = pk.lv; }
+          else { note('拿到:' + card.name + ' Lv' + pk.lv); hand.push({ card: card, lv: pk.lv, cd: 0 }); }
+          renderHand(); hud();
           done();
         });
         offerList.appendChild(b);
@@ -520,6 +676,7 @@
   }
   async function runOffers() {
     while (pendingOffers > 0) { pendingOffers--; await offerOnce(); }
+    hud();
   }
 
   /* ---------- 觸控 / 滑鼠 ---------- */
@@ -560,9 +717,9 @@
       for (var c = 0; c < COLS; c++) { var g = makeGem(0); grid[r].push(g); place(g, r, c); }
     }
     arrange(false);
-    score = 0; moves = 0; gap = 30; lastAt = 0; nextAt = 30; pendingOffers = 0;
-    hand = []; boostLeft = 0; forced = null; armed = null; sel = null; busy = false;
-    hud(); renderHand(); say('');
+    score = 0; moves = 0; gap = 30; lastAt = 0; nextAt = 30; drawn = 0; pendingOffers = 0;
+    hand = []; boost = { m: 1, left: 0 }; forced = null; log = []; armed = null; sel = null; busy = false;
+    renderHand(); hud(); say('');
   }
   document.getElementById('lnkNew').addEventListener('click', function (ev) {
     ev.preventDefault();
@@ -575,13 +732,20 @@
     await runOffers();
     busy = false;
   });
+  document.getElementById('lnkCd').addEventListener('click', function (ev) {
+    ev.preventDefault();
+    if (busy) return;
+    hand.forEach(function (h) { h.cd = 0; });
+    renderHand(); hud();
+  });
 
+  document.querySelector('.cdN').textContent = COOLDOWN;
   var listEl = document.getElementById('cardList');
   CARDS.forEach(function (card) {
     var li = document.createElement('li'), b = document.createElement('b');
     b.textContent = card.name;
     li.appendChild(b);
-    li.appendChild(document.createTextNode(':' + card.desc));
+    li.appendChild(document.createTextNode(':' + card.desc(card.vals.join(' / '))));
     listEl.appendChild(li);
   });
 
