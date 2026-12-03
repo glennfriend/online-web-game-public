@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSION = 'games-v32';
+var VERSION = 'games-v33';
 
 var FILES = [
   'index.html',
@@ -32,7 +32,8 @@ var FILES = [
   'app/junqi4/engine.js',
   'app/junqi4/themes/rounded.png',
   'app/walls/index.html',
-  'app/walls/engine.js'
+  'app/walls/engine.js',
+  'app/match3/index.html'
 ];
 
 self.addEventListener('install', function (event) {

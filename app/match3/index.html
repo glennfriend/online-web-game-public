@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>元素消消</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --panel: #fffdf8; --ink: #22252b; --muted: #8a8d94; --border: #d9d4c7;
+    --accent: #2f6fde; --board: #e6e0d2; --ok: #2e8b57;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17191e; --panel: #20232a; --ink: #e8e9ec; --muted: #8e929b; --border: #363a44;
+      --accent: #6ea0ff; --board: #101216; --ok: #5fd08f;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; overscroll-behavior-y: contain; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    min-height: 100vh; display: flex; justify-content: center;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 440px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  header nav { display: flex; gap: 16px; }
+  header a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  header a:hover { color: var(--accent); }
+  h1 { margin: 0; font-size: 22px; letter-spacing: 2px; }
+
+  /* 上方:分數區 */
+  #hud {
+    border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+    padding: 10px 14px; margin-bottom: 8px;
+  }
+  #hud .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  #score { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  #hud .side { text-align: right; font-size: 13px; color: var(--muted); line-height: 1.6; font-variant-numeric: tabular-nums; }
+  #hud .side b { color: var(--ink); font-weight: 600; }
+  #nextRow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  #bar { flex: 1; height: 8px; border-radius: 4px; background: var(--board); overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  #boost { color: var(--ok); font-weight: 600; }
+  #boost:empty { display: none; }
+
+  /* 版面 */
+  #board {
+    position: relative; width: 100%; aspect-ratio: 6 / 5; overflow: hidden;
+    border-radius: 12px; background: var(--board); border: 1px solid var(--border);
+    touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
+  }
+  .gem {
+    position: absolute; left: 0; top: 0; width: calc(100% / 6); height: 20%;
+    padding: 5px; transition: transform .26s ease-in;
+  }
+  .gem i {
+    display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
+    border-radius: 50%; font-style: normal; font-weight: 700; color: #fff;
+    font-size: min(7.2vw, 30px);
+    box-shadow: inset 0 -4px 0 rgba(0,0,0,.18), inset 0 3px 0 rgba(255,255,255,.28);
+    transition: transform .2s, opacity .2s, background-color .25s;
+  }
+  .gem.sel i { outline: 3px solid var(--ink); outline-offset: 1px; transform: scale(1.08); }
+  .gem.pop i { transform: scale(0); opacity: 0; }
+  .gem.flash i { transform: scale(1.18); }
+  .k0 { background: #e9b824; color: #4a3600 !important; }  /* 光 */
+  .k1 { background: #7448c2; }                              /* 暗 */
+  .k2 { background: #de4a35; }                              /* 火 */
+  .k3 { background: #3489dc; }                              /* 水 */
+  .k4 { background: #3a9d55; }                              /* 木 */
+  .k5 { background: #e86fa4; }                              /* 心 */
+
+  .float {
+    position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 3;
+    font-size: 22px; font-weight: 800; color: #fff; white-space: nowrap;
+    text-shadow: 0 0 4px #000, 0 1px 2px #000; animation: rise .8s ease-out forwards;
+  }
+  .float small { font-size: 13px; margin-left: 3px; }
+  @keyframes rise { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -34px; } }
+  body.aim #board { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  #status { min-height: 22px; margin: 8px 2px; font-size: 14px; color: var(--muted); }
+
+  /* 手上的卡片 */
+  #hand { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #hand:empty::before { content: "還沒有卡片,分數到了就能三選一。"; font-size: 13px; color: var(--muted); }
+  .card {
+    border: 1px solid var(--border); background: var(--panel); color: var(--ink); border-radius: 10px;
+    font: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
+  }
+  #hand .card { padding: 8px 10px; font-size: 14px; min-height: 40px; }
+  #hand .card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .card .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 8px; margin-right: 6px; color: #fff; }
+  .t-infect { background: #7448c2; } .t-clear { background: #de4a35; } .t-other { background: #3a9d55; }
+
+  /* 三選一 */
+  #offer {
+    position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.55);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  #offer[hidden] { display: none; }
+  #offer .box { width: 100%; max-width: 420px; background: var(--bg); border-radius: 14px; padding: 16px; }
+  #offer h2 { margin: 0 0 12px; font-size: 18px; }
+  #offer .card { display: block; width: 100%; padding: 12px 14px; margin-bottom: 8px; }
+  #offer .card strong { font-size: 17px; }
+  #offer .card span.d { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+  details { font-size: 14px; color: var(--muted); line-height: 1.7; }
+  details summary { cursor: pointer; color: var(--ink); }
+  details ul { margin: 6px 0 10px; padding-left: 20px; }
+  details b { color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>元素消消</h1>
+    <nav>
+      <a href="#" id="lnkDraw">測試:抽卡</a>
+      <a href="#" id="lnkNew">重新開始</a>
+    </nav>
+  </header>
+
+  <div id="hud">
+    <div class="top">
+      <div id="score">0</div>
+      <div class="side">
+        <div>最高 <b id="best">0</b></div>
+        <div>步數 <b id="moves">0</b></div>
+      </div>
+    </div>
+    <div id="nextRow">
+      <span>下一張卡片 <b id="nextAt">0</b> 分</span>
+      <div id="bar"><i></i></div>
+      <span id="boost"></span>
+    </div>
+  </div>
+
+  <div id="board" aria-label="遊戲版面"></div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="hand"></div>
+
+  <details>
+    <summary>玩法與計分</summary>
+    <ul>
+      <li>滑動(或先點一顆、再點隔壁一顆)交換相鄰的兩顆,橫或直連成 3 顆以上同色就會消除。換了沒有消除會換回來。</li>
+      <li><b>一組的分數</b>:3 顆 3 分、4 顆 6 分、5 顆 10 分、6 顆 15 分、7 顆 21 分……(n 顆 = n×(n−1)÷2)。</li>
+      <li><b>L 形 / T 形</b>(同一組同時有橫排和直排):再加 5 分。</li>
+      <li><b>連鎖</b>:落下後又消除,第 2 波 ×2、第 3 波 ×3,依此類推。</li>
+      <li><b>卡片直接消掉的方塊</b>:每顆 1 分,之後落下造成的消除從連鎖 ×2 開始算。</li>
+      <li>分數達標就能從三張卡片選一張,放在版面下方,隨時可用(不算步數)。點卡片後再點版面;再點一次卡片可取消。</li>
+      <li>沒有可以走的步時會自動洗牌。</li>
+    </ul>
+    <b>卡片一覽</b>
+    <ul id="cardList"></ul>
+  </details>
+</main>
+
+<div id="offer" hidden>
+  <div class="box">
+    <h2>選一張卡片</h2>
+    <div id="offerList"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var COLS = 6, ROWS = 5;
+  var KINDS = ['光', '暗', '火', '水', '木', '心'];
+  var CROSS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  var DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  var RING = CROSS.concat(DIAG);
+
+  // need:要在版面上點幾顆(0 = 拿到就能直接用)
+  var CARDS = [
+    { id: 'infect+', tag: 'infect', name: '感染‧十字', need: 1, desc: '點一顆,上下左右 4 顆變成和它同色。', run: function (p) { return infect(p[0], CROSS); } },
+    { id: 'infectx', tag: 'infect', name: '感染‧X 字', need: 1, desc: '點一顆,斜角 4 顆變成和它同色。', run: function (p) { return infect(p[0], DIAG); } },
+    { id: 'infecto', tag: 'infect', name: '感染‧方型', need: 1, desc: '點一顆,周圍一圈 8 顆變成和它同色。', run: function (p) { return infect(p[0], RING); } },
+    { id: 'clear+', tag: 'clear', name: '消除‧十字', need: 1, desc: '點一顆,消除它和上下左右共 5 顆。', run: function (p) { return blast(around(p[0], CROSS)); } },
+    { id: 'clearx', tag: 'clear', name: '消除‧X 字', need: 1, desc: '點一顆,消除它和斜角共 5 顆。', run: function (p) { return blast(around(p[0], DIAG)); } },
+    { id: 'clearo', tag: 'clear', name: '消除‧方型', need: 1, desc: '點一顆,消除以它為中心的 3×3 共 9 顆。', run: function (p) { return blast(around(p[0], RING)); } },
+    { id: 'clearrow', tag: 'clear', name: '消除‧橫排', need: 1, desc: '點一顆,消除它所在的一整橫排。', run: function (p) { return blast(allCells().filter(function (q) { return q[0] === p[0][0]; })); } },
+    { id: 'clearcol', tag: 'clear', name: '消除‧直排', need: 1, desc: '點一顆,消除它所在的一整直排。', run: function (p) { return blast(allCells().filter(function (q) { return q[1] === p[0][1]; })); } },
+    { id: 'purify', tag: 'clear', name: '淨化', need: 1, desc: '點一顆,版面上所有同色的方塊全部消除。', run: function (p) { var k = at(p[0]).k; return blast(allCells().filter(function (q) { return at(q).k === k; })); } },
+    { id: 'dye', tag: 'other', name: '染色', need: 2, desc: '先點一顆、再點另一顆不同色的:第一種顏色全部變成第二種顏色。', hint2: '再點一顆要變成的顏色', run: dye },
+    { id: 'teleport', tag: 'other', name: '傳送', need: 2, desc: '任意兩顆交換位置,不用相鄰、也不用能消除。', hint2: '再點要交換的另一顆', run: teleport },
+    { id: 'summon', tag: 'other', name: '召喚', need: 1, desc: '點一顆,接下來落下的 8 顆新方塊都是這個顏色。', run: function (p) { forced = { k: at(p[0]).k, left: 8 }; say('接下來落下的 8 顆都是「' + KINDS[forced.k] + '」。'); return Promise.resolve(); } },
+    { id: 'double', tag: 'other', name: '加倍', need: 0, desc: '接下來 3 步,所有得分 ×2。', run: function () { boostLeft += 3; hud(); return Promise.resolve(); } }
+  ];
+  var TAGS = { infect: '感染', clear: '消除', other: '特殊' };
+
+  var boardEl = document.getElementById('board'), handEl = document.getElementById('hand');
+  var statusEl = document.getElementById('status');
+  var offerEl = document.getElementById('offer'), offerList = document.getElementById('offerList');
+
+  var grid, score, best = 0, moves, nextAt, gap, lastAt, pendingOffers, hand, boostLeft, forced;
+  var busy = false, sel = null, armed = null;   // armed = { i: 手牌位置, picks: [] }
+  try { best = +localStorage.getItem('match3.best') || 0; } catch (e) { /* 沒有也能玩 */ }
+
+  function rnd(n) { return Math.floor(Math.random() * n); }
+  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function at(p) { return grid[p[0]][p[1]]; }
+  function inside(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
+  function allCells() {
+    var out = [];
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) out.push([r, c]);
+    return out;
+  }
+  function around(p, shape) {
+    var out = [p];
+    shape.forEach(function (d) { if (inside(p[0] + d[0], p[1] + d[1])) out.push([p[0] + d[0], p[1] + d[1]]); });
+    return out;
+  }
+  function say(t) { statusEl.textContent = t || ''; }
+
+  /* ---------- 方塊 ---------- */
+  function makeGem(k) {
+    var el = document.createElement('div'), i = document.createElement('i');
+    el.className = 'gem';
+    el.appendChild(i);
+    boardEl.appendChild(el);
+    var g = { k: k, el: el, face: i };
+    setKind(g, k);
+    return g;
+  }
+  function setKind(g, k) { g.k = k; g.face.className = 'k' + k; g.face.textContent = KINDS[k]; }
+  function place(g, r, c) { g.el.style.transform = 'translate(' + (c * 100) + '%,' + (r * 100) + '%)'; }
+  function newKind() {
+    if (forced && forced.left > 0) { forced.left--; return forced.k; }
+    return rnd(KINDS.length);
+  }
+
+  /* ---------- 找出可消除的組 ---------- */
+  // 回傳 [{ cells: [[r,c]...], shape: 是否同時有橫排和直排 }]
+  function findGroups() {
+    var parent = [], flag = {}, i;
+    for (i = 0; i < ROWS * COLS; i++) parent[i] = -1;       // -1 = 不在任何一排裡
+    function root(x) { while (parent[x] !== x) x = parent[x]; return x; }
+    function addRun(ids, dir) {
+      ids.forEach(function (id) { if (parent[id] === -1) parent[id] = id; });
+      var a = root(ids[0]);
+      ids.forEach(function (id) {
+        var b = root(id);
+        if (b !== a) { parent[b] = a; flag[a] = (flag[a] || 0) | (flag[b] || 0); }
+      });
+      flag[a] = (flag[a] || 0) | dir;
+    }
+    function scan(len, get, id, dir) {
+      var start = 0;
+      for (var j = 1; j <= len; j++) {
+        if (j === len || get(j) !== get(start)) {
+          if (j - start >= 3) { var ids = []; for (var t = start; t < j; t++) ids.push(id(t)); addRun(ids, dir); }
+          start = j;
+        }
+      }
+    }
+    for (var r = 0; r < ROWS; r++) (function (r) {
+      scan(COLS, function (c) { return grid[r][c].k; }, function (c) { return r * COLS + c; }, 1);
+    })(r);
+    for (var c = 0; c < COLS; c++) (function (c) {
+      scan(ROWS, function (r) { return grid[r][c].k; }, function (r) { return r * COLS + c; }, 2);
+    })(c);
+    var byRoot = {}, out = [];
+    for (i = 0; i < ROWS * COLS; i++) {
+      if (parent[i] === -1) continue;
+      var a = root(i);
+      if (!byRoot[a]) { byRoot[a] = { cells: [], shape: flag[a] === 3 }; out.push(byRoot[a]); }
+      byRoot[a].cells.push([Math.floor(i / COLS), i % COLS]);
+    }
+    return out;
+  }
+  function swapCells(a, b) {
+    var ga = at(a), gb = at(b);
+    grid[a[0]][a[1]] = gb; grid[b[0]][b[1]] = ga;
+    place(gb, a[0], a[1]); place(ga, b[0], b[1]);
+  }
+  function swapKinds(a, b) { var t = at(a).k; at(a).k = at(b).k; at(b).k = t; }
+  function hasMove() {
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) {
+      var tries = [[r, c + 1], [r + 1, c]];
+      for (var i = 0; i < 2; i++) {
+        if (!inside(tries[i][0], tries[i][1])) continue;
+        swapKinds([r, c], tries[i]);
+        var ok = findGroups().length > 0;
+        swapKinds([r, c], tries[i]);
+        if (ok) return true;
+      }
+    }
+    return false;
+  }
+  // 把版面排成「沒有現成的三連、但至少有一步可走」
+  function arrange(keepCounts) {
+    var cells = allCells();
+    for (var n = 0; n < 500; n++) {
+      var ks = cells.map(function (p) { return keepCounts && n < 300 ? at(p).k : rnd(KINDS.length); });
+      for (var i = ks.length - 1; i > 0; i--) { var j = rnd(i + 1), t = ks[i]; ks[i] = ks[j]; ks[j] = t; }
+      cells.forEach(function (p, i) { at(p).k = ks[i]; });
+      if (!findGroups().length && hasMove()) break;
+    }
+    cells.forEach(function (p) { setKind(at(p), at(p).k); });
+  }
+
+  /* ---------- 計分 ---------- */
+  function groupScore(n, shape) { return n * (n - 1) / 2 + (shape ? 5 : 0); }
+  function mult() { return boostLeft > 0 ? 2 : 1; }
+  function addScore(p) {
+    score += p;
+    while (score >= nextAt) { pendingOffers++; lastAt = nextAt; gap += 10; nextAt += gap; }
+    if (score > best) { best = score; try { localStorage.setItem('match3.best', String(best)); } catch (e) {} }
+    hud();
+  }
+  function floatText(cells, pts, note) {
+    var r = 0, c = 0;
+    cells.forEach(function (p) { r += p[0]; c += p[1]; });
+    var el = document.createElement('div');
+    el.className = 'float';
+    el.style.left = ((c / cells.length + 0.5) / COLS * 100) + '%';
+    el.style.top = ((r / cells.length + 0.5) / ROWS * 100) + '%';
+    el.textContent = '+' + pts;
+    if (note) { var s = document.createElement('small'); s.textContent = note; el.appendChild(s); }
+    boardEl.appendChild(el);
+    setTimeout(function () { el.remove(); }, 820);
+  }
+  function hud() {
+    document.getElementById('score').textContent = score;
+    document.getElementById('best').textContent = best;
+    document.getElementById('moves').textContent = moves;
+    document.getElementById('nextAt').textContent = nextAt;
+    document.querySelector('#bar i').style.width = Math.min(100, (score - lastAt) / (nextAt - lastAt) * 100) + '%';
+    document.getElementById('boost').textContent = boostLeft > 0 ? '×2 剩 ' + boostLeft + ' 步' : '';
+  }
+
+  /* ---------- 消除、落下、連鎖 ---------- */
+  function removeCells(cells) {
+    cells.forEach(function (p) { at(p).el.classList.add('pop'); });
+    return wait(210).then(function () {
+      cells.forEach(function (p) { at(p).el.remove(); grid[p[0]][p[1]] = null; });
+    });
+  }
+  function collapse() {
+    var fresh = [];
+    for (var c = 0; c < COLS; c++) {
+      var write = ROWS - 1, r;
+      for (r = ROWS - 1; r >= 0; r--) {
+        if (!grid[r][c]) continue;
+        if (r !== write) { grid[write][c] = grid[r][c]; grid[r][c] = null; place(grid[write][c], write, c); }
+        write--;
+      }
+      var need = write + 1;
+      for (r = write; r >= 0; r--) {
+        var g = makeGem(newKind());
+        g.el.style.transition = 'none';
+        place(g, r - need, c);                // 先放在版面上方,再掉下來
+        grid[r][c] = g;
+        fresh.push([g, r, c]);
+      }
+    }
+    void boardEl.offsetWidth;
+    fresh.forEach(function (f) { f[0].el.style.transition = ''; place(f[0], f[1], f[2]); });
+    return wait(300);
+  }
+  // chain:已經發生過幾波(卡片直接消除算第 1 波)
+  async function resolve(chain) {
+    for (;;) {
+      var groups = findGroups();
+      if (!groups.length) break;
+      chain++;
+      var cells = [];
+      groups.forEach(function (g) {
+        var pts = groupScore(g.cells.length, g.shape) * chain * mult();
+        floatText(g.cells, pts, chain > 1 ? '連鎖×' + chain : (g.shape ? 'L/T' : ''));
+        addScore(pts);
+        cells = cells.concat(g.cells);
+      });
+      if (chain > 1) say(chain + ' 連鎖!');
+      await removeCells(cells);
+      await collapse();
+    }
+    if (!hasMove()) {
+      say('沒有可以走的步,洗牌。');
+      await wait(400);
+      arrange(true);
+      await wait(300);
+    }
+  }
+  async function blast(cells) {
+    var pts = cells.length * mult();
+    floatText(cells, pts);
+    addScore(pts);
+    await removeCells(cells);
+    await collapse();
+    await resolve(1);
+  }
+  async function infect(p, shape) {
+    var k = at(p).k;
+    around(p, shape).forEach(function (q) {
+      var g = at(q);
+      setKind(g, k);
+      g.el.classList.add('flash');
+      setTimeout(function () { g.el.classList.remove('flash'); }, 250);
+    });
+    await wait(380);
+    await resolve(0);
+  }
+  async function dye(p) {
+    var from = at(p[0]).k, to = at(p[1]).k;
+    allCells().forEach(function (q) { if (at(q).k === from) setKind(at(q), to); });
+    await wait(380);
+    await resolve(0);
+  }
+  async function teleport(p) {
+    swapCells(p[0], p[1]);
+    await wait(300);
+    await resolve(0);
+  }
+
+  /* ---------- 玩家的動作 ---------- */
+  async function trySwap(a, b) {
+    busy = true; select(null); say('');
+    swapCells(a, b);
+    await wait(230);
+    if (!findGroups().length) {
+      swapCells(a, b);
+      await wait(230);
+      busy = false;
+      return;
+    }
+    moves++;
+    await resolve(0);
+    if (boostLeft > 0) boostLeft--;
+    hud();
+    await runOffers();
+    busy = false;
+  }
+  function select(p) {
+    if (sel && at(sel)) at(sel).el.classList.remove('sel');
+    sel = p;
+    if (sel) at(sel).el.classList.add('sel');
+  }
+  function tap(p) {
+    if (armed) { cardPick(p); return; }
+    if (sel && Math.abs(sel[0] - p[0]) + Math.abs(sel[1] - p[1]) === 1) { trySwap(sel, p); return; }
+    select(sel && sel[0] === p[0] && sel[1] === p[1] ? null : p);
+  }
+
+  /* ---------- 卡片 ---------- */
+  function cardButton(card) {
+    var b = document.createElement('button'), t = document.createElement('span');
+    b.className = 'card';
+    t.className = 'tag t-' + card.tag; t.textContent = TAGS[card.tag];
+    b.appendChild(t);
+    return b;
+  }
+  function renderHand() {
+    handEl.innerHTML = '';
+    hand.forEach(function (card, i) {
+      var b = cardButton(card);
+      b.appendChild(document.createTextNode(card.name));
+      b.title = card.desc;
+      b.setAttribute('aria-pressed', String(!!armed && armed.i === i));
+      b.addEventListener('click', function () { cardClick(i); });
+      handEl.appendChild(b);
+    });
+    document.body.classList.toggle('aim', !!armed);
+  }
+  function disarm() { armed = null; select(null); renderHand(); }
+  function cardClick(i) {
+    if (busy) return;
+    if (armed && armed.i === i) { disarm(); say(''); return; }
+    var card = hand[i];
+    select(null);
+    if (card.need === 0) { armed = { i: i, picks: [] }; useCard(); return; }
+    armed = { i: i, picks: [] };
+    renderHand();
+    say(card.name + ':' + card.desc);
+  }
+  function cardPick(p) {
+    var card = hand[armed.i];
+    if (armed.picks.length) {
+      var first = armed.picks[0];
+      if (first[0] === p[0] && first[1] === p[1]) return;
+      if (card.id === 'dye' && at(first).k === at(p).k) { say('要點一顆不同顏色的。'); return; }
+    }
+    armed.picks.push(p);
+    if (armed.picks.length < card.need) { select(p); say(card.name + ':' + card.hint2); return; }
+    useCard();
+  }
+  async function useCard() {
+    var card = hand[armed.i], picks = armed.picks;
+    busy = true;
+    hand.splice(armed.i, 1);
+    armed = null; select(null); renderHand();
+    say('使用「' + card.name + '」');
+    await card.run(picks);
+    await runOffers();
+    busy = false;
+  }
+  function offerOnce() {
+    return new Promise(function (done) {
+      var pool = CARDS.slice(), picks = [];
+      while (picks.length < 3) picks.push(pool.splice(rnd(pool.length), 1)[0]);
+      offerList.innerHTML = '';
+      picks.forEach(function (card) {
+        var b = cardButton(card), s = document.createElement('strong'), d = document.createElement('span');
+        s.textContent = card.name; d.className = 'd'; d.textContent = card.desc;
+        b.appendChild(s); b.appendChild(d);
+        b.addEventListener('click', function () {
+          offerEl.hidden = true;
+          hand.push(card);
+          renderHand();
+          done();
+        });
+        offerList.appendChild(b);
+      });
+      offerEl.hidden = false;
+    });
+  }
+  async function runOffers() {
+    while (pendingOffers > 0) { pendingOffers--; await offerOnce(); }
+  }
+
+  /* ---------- 觸控 / 滑鼠 ---------- */
+  var down = null;
+  function cellAt(ev) {
+    var box = boardEl.getBoundingClientRect();
+    var c = Math.floor((ev.clientX - box.left) / box.width * COLS), r = Math.floor((ev.clientY - box.top) / box.height * ROWS);
+    return inside(r, c) ? [r, c] : null;
+  }
+  boardEl.addEventListener('pointerdown', function (ev) {
+    if (busy) return;
+    var p = cellAt(ev);
+    if (p) down = { p: p, x: ev.clientX, y: ev.clientY };
+  });
+  boardEl.addEventListener('pointermove', function (ev) {
+    if (!down || busy || armed) return;
+    var dx = ev.clientX - down.x, dy = ev.clientY - down.y, need = boardEl.clientWidth / COLS * 0.35;
+    if (Math.abs(dx) < need && Math.abs(dy) < need) return;
+    var q = Math.abs(dx) > Math.abs(dy) ? [down.p[0], down.p[1] + (dx > 0 ? 1 : -1)] : [down.p[0] + (dy > 0 ? 1 : -1), down.p[1]];
+    var from = down.p;
+    down = null;
+    if (inside(q[0], q[1])) trySwap(from, q);
+  });
+  boardEl.addEventListener('pointerup', function (ev) {
+    if (!down) return;
+    var p = down.p, q = cellAt(ev);
+    down = null;
+    if (!busy && q && q[0] === p[0] && q[1] === p[1]) tap(p);
+  });
+  boardEl.addEventListener('pointercancel', function () { down = null; });
+
+  /* ---------- 開局 ---------- */
+  function newGame() {
+    boardEl.innerHTML = '';
+    grid = [];
+    for (var r = 0; r < ROWS; r++) {
+      grid.push([]);
+      for (var c = 0; c < COLS; c++) { var g = makeGem(0); grid[r].push(g); place(g, r, c); }
+    }
+    arrange(false);
+    score = 0; moves = 0; gap = 30; lastAt = 0; nextAt = 30; pendingOffers = 0;
+    hand = []; boostLeft = 0; forced = null; armed = null; sel = null; busy = false;
+    hud(); renderHand(); say('');
+  }
+  document.getElementById('lnkNew').addEventListener('click', function (ev) {
+    ev.preventDefault();
+    if (!busy) newGame();
+  });
+  document.getElementById('lnkDraw').addEventListener('click', async function (ev) {
+    ev.preventDefault();
+    if (busy) return;
+    busy = true; pendingOffers++;
+    await runOffers();
+    busy = false;
+  });
+
+  var listEl = document.getElementById('cardList');
+  CARDS.forEach(function (card) {
+    var li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = card.name;
+    li.appendChild(b);
+    li.appendChild(document.createTextNode(':' + card.desc));
+    listEl.appendChild(li);
+  });
+
+  newGame();
+})();
+</script>
+<script>
+// 用網址開啟時,把遊戲存到裝置上,之後沒網路也能玩(直接開檔案時不需要)
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('../../sw.js').catch(function () { /* 不支援就照常使用 */ });
+}
+</script>
+</body>
+</html>
