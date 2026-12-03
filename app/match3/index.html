@@ -173,6 +173,7 @@
       <li><b>L 形 / T 形</b>(同一組同時有橫排和直排):再加 5 分。</li>
       <li><b>連鎖</b>:落下後又消除,第 2 波 ×2、第 3 波 ×3,依此類推。</li>
       <li><b>卡片本身不給分</b>:卡片消掉或變色的方塊沒有分數;之後連成的消除照上面的規則算。</li>
+      <li><b>變色卡(感染、染色)不會馬上消除</b>:變色後連起來的方塊會留著,等你下一次移動方塊(任意相鄰兩顆交換都可以)才一起消除。</li>
       <li><b>金幣與抽卡</b>:得幾分就拿幾個金幣,花金幣抽卡(三選一),價格每抽一次就變貴。</li>
       <li><b>卡片</b>:卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。</li>
       <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。已經有的卡片只會再出現更高等級的,選了就直接升級。</li>
@@ -520,6 +521,16 @@
     cells.sort(function (a, b) { return dist(a, p) - dist(b, p); });
     return typeof v === 'number' ? cells.slice(0, v) : cells;
   }
+  // 變色之後不馬上消除:連起來的先留在版面上,等玩家下一次移動方塊時才一起消
+  async function afterRecolor() {
+    await wait(380);
+    if (findGroups().length) {
+      note('變色後有可消除的組,等下一次移動再消');
+      say('變色完成,移動任意一顆方塊就會消除。');
+    } else {
+      await resolve(0);                       // 沒有連成任何一組:只檢查還有沒有步可走
+    }
+  }
   async function infect(p, shape) {
     var k = at(p).k, cells = around(p, shape);
     note('感染 ' + (cells.length - 1) + '顆 → ' + KINDS[k]);
@@ -529,15 +540,13 @@
       g.el.classList.add('flash');
       setTimeout(function () { g.el.classList.remove('flash'); }, 250);
     });
-    await wait(380);
-    await resolve(0);
+    await afterRecolor();
   }
   async function dye(p, lv, v) {
     var from = at(p[0]).k, to = at(p[1]).k, cells = nearestSame(p[0], v);
     note('染色 ' + cells.length + '顆 ' + KINDS[from] + ' → ' + KINDS[to]);
     cells.forEach(function (q) { setKind(at(q), to); });
-    await wait(380);
-    await resolve(0);
+    await afterRecolor();
   }
   async function teleport(p) {
     swapCells(p[0], p[1]);
