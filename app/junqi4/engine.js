@@ -5,7 +5,7 @@
  * 棋盤是十字形,畫在 17×17 的格線上,共 129 個位置:
  *   四家各有 5 行 × 6 列 = 30 個位置,中間九宮有 9 個位置。
  *   玩家 0 在下、1 在右、2 在上、3 在左,照這個順序輪流(逆時針)。
- *   0 和 2 一隊,1 和 3 一隊。
+ *   0 和 2 一隊,1 和 3 一隊(可以用 setTeams 改)。
  * 每個位置 cells[pos] = { R, C, owner, lr, lc }:
  *   R、C 是 17×17 格線上的列、行;owner 是這塊陣地的主人(九宮是 -1);
  *   lr、lc 是從主人自己的方向看的列(0 = 最前線,5 = 最後一列)和行(0 = 他的左手邊)。
@@ -22,7 +22,12 @@
    *           左右相鄰兩家的前線連成一條。全部橫平豎直,沒有彎道。
    * make(地圖) 會建出一整套棋盤和規則;位置編號在兩種地圖裡,四家陣地的部分是一樣的。
    */
+  // 誰和誰一隊。四人軍棋是 0、2 對 1、3;軍棋 RL 用 setTeams 改成一個人打其他全部。
+  var TEAMS = [0, 1, 0, 1];
+
   function make(MAP) {
+  // duel:一對一的地圖(和兩人軍棋的棋盤一樣),只有玩家 0(下)和玩家 2(上),5 行 × 12 列
+  var SEATS = MAP === 'duel' ? [0, 2] : [0, 1, 2, 3];
 
   var G = 17;
   var BOMB = 10, MINE = 11, FLAG = 12;
@@ -38,6 +43,7 @@
   /** 玩家 k 的陣地裡,(lr, lc) 在格線上的位置 */
   var XS = [0, 2, 4, 5, 7, 9];          // 直線地圖:有鐵路直通上下的那幾行
   function gridOf(k, lr, lc) {
+    if (MAP === 'duel') return k === 0 ? [6 + lr, lc] : [5 - lr, 4 - lc];
     if (MAP === 'grid') {
       if (k === 0) return [9 + lr, lc];
       if (k === 1) return [9 + lr, 5 + lc];
@@ -49,7 +55,7 @@
     if (k === 1) return [10 - lc, 11 + lr];
     return [6 + lc, 5 - lr];
   }
-  function P(k, lr, lc) { var g = gridOf(k, lr, lc); return at[g[0] * G + g[1]]; }
+  function P(k, lr, lc) { if (SEATS.indexOf(k) < 0) return -1; var g = gridOf(k, lr, lc); return at[g[0] * G + g[1]]; }
 
   (function build() {
     var k, lr, lc, r, c, p, g;
@@ -57,11 +63,14 @@
       at[R * G + C] = cells.length;
       cells.push({ R: R, C: C, owner: owner, lr: a, lc: b });
     }
-    for (k = 0; k < 4; k++) for (lr = 0; lr < 6; lr++) for (lc = 0; lc < 5; lc++) {
-      g = gridOf(k, lr, lc);
-      addCell(g[0], g[1], k, lr, lc);
-    }
-    if (MAP === 'grid') { for (r = 6; r <= 8; r++) XS.forEach(function (x) { addCell(r, x, -1, -1, -1); }); }
+    SEATS.forEach(function (k) {
+      for (var a = 0; a < 6; a++) for (var b = 0; b < 5; b++) {
+        g = gridOf(k, a, b);
+        addCell(g[0], g[1], k, a, b);
+      }
+    });
+    if (MAP === 'duel') { /* 沒有中間地帶 */ }
+    else if (MAP === 'grid') { for (r = 6; r <= 8; r++) XS.forEach(function (x) { addCell(r, x, -1, -1, -1); }); }
     else for (r = 6; r <= 10; r += 2) for (c = 6; c <= 10; c += 2) addCell(r, c, -1, -1, -1);
     N = cells.length;
     for (p = 0; p < N; p++) { camp.push(0); hq.push(0); station.push(0); roadAdj.push([]); onLines.push([]); railAdj.push([]); }
@@ -72,6 +81,7 @@
       if (roadAdj[b].indexOf(a) < 0) roadAdj[b].push(a);
     }
     for (k = 0; k < 4; k++) {
+      if (SEATS.indexOf(k) < 0) continue;
       [[1, 1], [1, 3], [2, 2], [3, 1], [3, 3]].forEach(function (x) { camp[P(k, x[0], x[1])] = 1; });
       hq[P(k, 5, 1)] = 1; hq[P(k, 5, 3)] = 1;
       for (lr = 0; lr < 6; lr++) for (lc = 0; lc < 5; lc++) {
@@ -83,7 +93,10 @@
         [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function (d) { link(P(k, x[0], x[1]), P(k, x[0] + d[0], x[1] + d[1])); });
       });
     }
-    if (MAP === 'grid') {
+    if (MAP === 'duel') {
+      // 兩軍之間只有第 0、2、4 行相通
+      [0, 2, 4].forEach(function (x) { link(at[6 * G + x], at[5 * G + x]); });
+    } else if (MAP === 'grid') {
       // 直的:下排前線 → 中間三個點 → 上排前線;橫的:中間三條各自串起六個點;左右兩家的前線相連
       XS.forEach(function (x) { for (r = 5; r < 9; r++) link(at[r * G + x], at[(r + 1) * G + x]); });
       for (r = 6; r <= 8; r++) for (c = 0; c < XS.length - 1; c++) link(at[r * G + XS[c]], at[r * G + XS[c + 1]]);
@@ -119,6 +132,12 @@
       for (var v = from; v !== to + s; v += s) out.push(vertical ? [v, fixed] : [fixed, v]);
       return out;
     }
+    if (MAP === 'duel') {
+      [1, 5, 6, 10].forEach(function (y) { line(seq(y, 0, 4, false)); });     // 兩家的前線和後方那一條
+      [0, 4].forEach(function (x) { line(seq(x, 10, 1, true)); });            // 兩側直通對面
+      line([[6, 2], [5, 2]]);                                                 // 中間那一格
+      return;
+    }
     if (MAP === 'grid') {
       line(seq(9, 0, 9, false)); line(seq(5, 0, 9, false));                   // 前線:左右兩家連成一條
       for (k = 0; k < 4; k++) line([0, 1, 2, 3, 4].map(function (x) { return gridOf(k, 4, x); }));    // 後方那一條
@@ -147,7 +166,7 @@
     line(seq(6, 1, 5, true).concat(seq(6, 5, 1, false)));         // 上 ↔ 左
   })();
 
-  function team(k) { return k % 2; }
+  function team(k) { return TEAMS[k]; }
 
   /** 布陣規則:這種棋能不能放在這個位置 */
   function canPlace(type, pos, side) {
@@ -161,7 +180,7 @@
 
   var nextId = 1;
   function piece(side, type) {
-    return { id: nextId++, side: side, type: type, moved: false, lo: 0, hi: 10, survived: false, notMine: false, known: 0, revealed: false };
+    return { id: nextId++, side: side, type: type, armor: 0, moved: false, lo: 0, hi: 10, survived: false, notMine: false, known: 0, revealed: false };
   }
 
   function shuffle(a, rng) {
@@ -218,9 +237,11 @@
     layouts.forEach(function (layout, side) {
       for (var p in layout) board[+p] = piece(side, layout[p]);
     });
+    // 沒有給陣形的位子就是沒有人(軍棋 RL 的前兩關)
+    var alive = [0, 1, 2, 3].map(function (k) { return !!layouts[k]; });
     return {
       board: board, turn: first || 0, plies: 0, quiet: 0, over: null,
-      alive: [true, true, true, true], lastMove: [null, null, null, null],
+      alive: alive, lastMove: [null, null, null, null],
       minesGone: [0, 0, 0, 0], personas: personas || null
     };
   }
@@ -337,7 +358,10 @@
     ev.eliminated.push(side);
   }
 
-  function teamDead(state, t) { return !state.alive[t] && !state.alive[t + 2]; }
+  function teamDead(state, t) {
+    for (var k = 0; k < 4; k++) if (state.alive[k] && TEAMS[k] === t) return false;
+    return true;
+  }
 
   /** 執行一步棋(不檢查合法性,呼叫前先用 legalMoves 確認)。回傳事件。 */
   function move(state, from, to) {
@@ -350,10 +374,16 @@
       state.quiet++;
     } else {
       ev.result = battle(a.type, d.type);
+      // 鐵甲(軍棋 RL 的卡片):該陣亡的時候擋一次。撞輸了退回原位('bounce');同歸於盡變成只有對方陣亡
+      if (a.armor && ev.result === 'lose') { a.armor--; ev.armor = true; ev.result = 'bounce'; }
+      else if (a.armor && ev.result === 'tie') { a.armor--; ev.armor = true; ev.result = 'win'; }
+      else if (d.armor && ev.result === 'tie') { d.armor--; ev.armor = true; ev.result = 'lose'; }
       state.quiet = 0;
-      if (d.type === MINE && ev.result !== 'lose') state.minesGone[d.side]++;
-      board[from] = null;
-      if (ev.result === 'win' || ev.result === 'flag') {
+      if (d.type === MINE && (ev.result === 'win' || ev.result === 'tie')) state.minesGone[d.side]++;
+      if (ev.result !== 'bounce') board[from] = null;
+      if (ev.result === 'bounce') {
+        /* 兩顆棋都留在原地 */
+      } else if (ev.result === 'win' || ev.result === 'flag') {
         board[to] = a;
         a.survived = true;
         if (d.type === MINE) a.known = 1;                       // 挖掉地雷的一定是工兵
@@ -412,6 +442,7 @@
   (function () {
     for (var k = 0; k < 4; k++) {
       var d = new Int16Array(N).fill(99), queue = [P(k, 5, 1), P(k, 5, 3)];
+      if (queue[0] < 0) { hqDist.push(d); continue; }
       d[queue[0]] = 0; d[queue[1]] = 0;
       for (var h = 0; h < queue.length; h++) {
         var cur = queue[h], adj = roadAdj[cur];
@@ -634,6 +665,7 @@
     isHQ: function (p) { return !!hq[p]; },
     isStation: function (p) { return !!station[p]; },
     PERSONAS: PERSONAS, PERSONA_IDS: PERSONA_IDS,
+    addPiece: function (state, pos, side, type) { return (state.board[pos] = piece(side, type)); },
     canPlace: canPlace, randomLayout: randomLayout, validLayout: validLayout,
     newGame: newGame, legalMoves: legalMoves, battle: battle, move: move, chooseMove: chooseMove
   };
@@ -642,7 +674,8 @@
 
   // Junqi4 本身是經典地圖(舊的用法照常);Junqi4.maps 裡有兩種地圖各自的一整套
   var main = make('classic');
-  main.maps = { classic: main, grid: make('grid') };
+  main.maps = { classic: main, grid: make('grid'), duel: make('duel') };
+  main.setTeams = function (t) { for (var k = 0; k < 4; k++) TEAMS[k] = t[k]; };
   if (typeof module !== 'undefined' && module.exports) module.exports = main;
   else root.Junqi4 = main;
 })(typeof self !== 'undefined' ? self : this);

@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>軍棋 RL</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --panel: #fffdf8;
+    --ink: #22252b;
+    --muted: #8a8d94;
+    --border: #d9d4c7;
+    --accent: #2f6fde;
+    --felt: #ecdfc4;
+    --road: #c4b28d;
+    --rail: #6e5a3a;
+    --spot: #dfcfae;
+    --spot-line: #8c7650;
+    --tile: #fbf7ee;
+    --tile-line: #2b3a55;
+    --p1: #a8433a;
+    --p2: #6b4fa8;
+    --p3: #c9822b;
+    --amber: #d98a00;
+    --move: #2e8b57;
+    --attack: #d0402b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17191e;
+      --panel: #20232a;
+      --ink: #e8e9ec;
+      --muted: #8e929b;
+      --border: #363a44;
+      --accent: #6ea0ff;
+      --felt: #2b2823;
+      --road: #4d473d;
+      --rail: #a89470;
+      --spot: #35312a;
+      --spot-line: #7d6f56;
+      --tile: #d9d2c3;
+      --tile-line: #10151f;
+      --p1: #93392f;
+      --p2: #5b4293;
+      --p3: #b06f20;
+      --amber: #ffb84d;
+      --move: #5fd08f;
+      --attack: #ff6b57;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; overscroll-behavior-y: contain; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 8px 8px calc(10px + env(safe-area-inset-bottom));
+  }
+  /* 手機優先:寬度填滿螢幕,再受視窗高度限制,整盤不用捲動。
+     一對一的棋盤高是寬的 2.4 倍;一對多的是 1.5 倍 */
+  main { width: 100%; max-width: 460px; }
+  main.play.duel { max-width: min(460px, max(200px, calc((100vh - 200px) / 2.42))); }
+  main.play.grid { max-width: min(460px, max(260px, calc((100vh - 200px) / 1.52))); }
+  @supports (height: 100dvh) {
+    main.play.duel { max-width: min(460px, max(200px, calc((100dvh - 200px) / 2.42))); }
+    main.play.grid { max-width: min(460px, max(260px, calc((100dvh - 200px) / 1.52))); }
+  }
+  header { display: flex; align-items: baseline; justify-content: space-between; height: 32px; }
+  header a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  header a:hover { color: var(--accent); }
+  h1 { margin: 0; font-size: 20px; letter-spacing: 2px; }
+  h1 small { font-size: 13px; font-weight: normal; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+  [hidden] { display: none !important; }
+
+  .icon {
+    display: block; aspect-ratio: 1;
+    background-image: url(../junqi4/themes/rounded.png); background-size: 1200% 200%; background-repeat: no-repeat;
+  }
+
+  /* ---------- 選卡 ---------- */
+  #pick h2, #end h2 { font-size: 18px; margin: 10px 2px 4px; }
+  #pick p, #end p { font-size: 14px; color: var(--muted); margin: 0 2px 12px; line-height: 1.6; }
+  .cards { display: grid; gap: 10px; }
+  .card {
+    display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+    background: var(--panel); border: 1.5px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    touch-action: manipulation;
+  }
+  .card:hover, .card:active { border-color: var(--accent); }
+  .card strong { display: block; font-size: 17px; }
+  .card strong em { font-style: normal; font-size: 12px; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .card span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+
+  /* 手上的卡片:布陣和對戰畫面都看得到 */
+  .hand { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; min-height: 30px; }
+  .hand button {
+    font: inherit; font-size: 13px; line-height: 1; padding: 7px 10px; border-radius: 999px; cursor: pointer;
+    border: 1.5px solid var(--border); background: var(--panel); color: var(--ink); touch-action: manipulation;
+  }
+  .hand button.use { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .hand button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .hand button.spent { opacity: 0.45; }
+
+  /* ---------- 布陣 ---------- */
+  #setupGrid {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+    background: var(--felt); border: 2px solid var(--rail); border-radius: 10px; padding: 8px;
+  }
+  .slot {
+    aspect-ratio: 1.12; border-radius: 8px; border: 1.5px solid var(--tile-line); background: var(--tile);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    padding: 0; font: inherit; cursor: pointer; color: #10203a; box-shadow: 0 2px 0 rgba(43, 58, 85, 0.35);
+    touch-action: manipulation;
+  }
+  .slot .icon { width: 52%; }
+  .slot small { font-size: 11px; line-height: 1; }
+  .slot.sel { border: 2.5px solid var(--amber); transform: translateY(-3px); }
+  .slot.dim { opacity: 0.3; }
+  .slot.hq { box-shadow: 0 2px 0 rgba(43, 58, 85, 0.35), 0 0 0 3px var(--spot-line); }
+  .camp { aspect-ratio: 1.12; display: flex; align-items: center; justify-content: center; }
+  .camp::after { content: ''; width: 56%; aspect-ratio: 1; border-radius: 50%; background: var(--spot); border: 1.5px solid var(--spot-line); }
+  #setupHint { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; margin: 6px 2px 4px; }
+  .line { min-height: 22px; margin: 8px 2px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .line b { font-weight: 600; color: var(--ink); }
+
+  /* ---------- 對戰 ---------- */
+  #boardBox { position: relative; }
+  svg#board { display: block; width: 100%; height: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+  .felt { fill: var(--felt); }
+  .road { stroke: var(--road); stroke-width: 1.2; fill: none; }
+  .rail { stroke: var(--rail); stroke-width: 2.6; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .gap { stroke: var(--bg); stroke-width: 3; }
+  .spot { fill: var(--spot); stroke: var(--spot-line); stroke-width: 0.8; }
+  .dest { fill: var(--move); opacity: 0.85; }
+  .hit { fill: none; stroke: var(--attack); stroke-width: 3; }
+  .from { fill: none; stroke: var(--amber); stroke-width: 2.4; }
+  .turnbar { fill: var(--amber); }
+
+  #pieces { position: absolute; inset: 0; pointer-events: none; }
+  .pc {
+    position: absolute; transform: translate(-50%, -50%); border-radius: 16%; border: 1px solid;
+    display: flex; align-items: center; justify-content: center;
+    transition: left var(--dur, 0.28s) cubic-bezier(0.25, 0.6, 0.3, 1), top var(--dur, 0.28s) cubic-bezier(0.25, 0.6, 0.3, 1),
+                opacity 0.25s, transform 0.25s;
+  }
+  .pc.s0 { background: var(--tile); border-color: var(--tile-line); box-shadow: 0 1.5px 0 rgba(43, 58, 85, 0.4); }
+  .pc.s1 { background: var(--p1); border-color: rgba(0, 0, 0, 0.35); }
+  .pc.s2 { background: var(--p2); border-color: rgba(0, 0, 0, 0.35); }
+  .pc.s3 { background: var(--p3); border-color: rgba(0, 0, 0, 0.35); }
+  .pc.sel { border: 2px solid var(--amber); z-index: 3; transform: translate(-50%, calc(-50% - 2px)); }
+  .pc.arrived { outline: 2px solid var(--amber); outline-offset: 0; }
+  .pc.dim { opacity: 0.62; }
+  .pc.moving { z-index: 5; }
+  .pc.gone { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+  .pc.armor { box-shadow: 0 0 0 2px var(--accent), 0 1.5px 0 rgba(43, 58, 85, 0.4); }
+  .pc.note .icon { opacity: 0.6; }
+  .pc.note.exact .icon { opacity: 1; }
+  .pc .plus {
+    position: absolute; right: -3px; top: -4px; min-width: 9px; height: 9px; border-radius: 5px; padding: 0 1px;
+    background: #fff; color: #222; font-size: 9px; font-weight: 700; line-height: 9px; text-align: center;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5);
+  }
+  .badge {
+    position: absolute; transform: translate(-50%, -50%); z-index: 6;
+    min-width: 16px; height: 16px; border-radius: 8px; padding: 0 2px;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    animation: pop 0.25s ease-out;
+  }
+  .badge.win { background: #2e8b57; } .badge.lose { background: #c0392b; } .badge.tie { background: #7d8088; } .badge.armor { background: #2f6fde; }
+  @keyframes pop { from { transform: translate(-50%, -50%) scale(0.3); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .pc { transition: opacity 0.15s; }
+    .badge { animation: none; }
+  }
+
+  #players { display: flex; gap: 4px; margin: 0 0 5px; }
+  .chip {
+    flex: 1; display: flex; align-items: center; gap: 3px; font-size: 11.5px; line-height: 1; padding: 4px 4px;
+    border-radius: 6px; border: 1.5px solid transparent; background: var(--panel); white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip i { width: 10px; height: 10px; border-radius: 3px; flex: none; border: 1px solid rgba(0, 0, 0, 0.3); }
+  .chip b { margin-left: auto; }
+  .chip.turn { border-color: var(--amber); }
+  .chip.out { opacity: 0.4; text-decoration: line-through; }
+  .k0 { background: var(--tile); } .k1 { background: var(--p1); } .k2 { background: var(--p2); } .k3 { background: var(--p3); }
+
+  .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .actions button {
+    border: 1px solid var(--border); background: var(--panel); color: var(--ink);
+    border-radius: 10px; padding: 0 4px; min-height: 48px; font: inherit; font-size: 16px; cursor: pointer;
+    touch-action: manipulation;
+  }
+  .actions button:active { transform: scale(0.97); }
+  .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .actions button.full { grid-column: 1 / -1; }
+
+  details { font-size: 14px; color: var(--muted); line-height: 1.7; margin-top: 10px; }
+  details summary { cursor: pointer; color: var(--ink); }
+  details ul { margin: 6px 0 0; padding-left: 20px; }
+  details h2 { font-size: 14px; color: var(--ink); margin: 10px 0 4px; }
+  details h2 small { font-weight: normal; color: var(--muted); margin-left: 6px; }
+  #legend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px 4px; }
+  #legend div { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--ink); }
+  #legend .box { width: 34px; height: 34px; border-radius: 6px; background: var(--tile); border: 1px solid var(--tile-line); display: flex; align-items: center; justify-content: center; }
+  #legend .icon { width: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>軍棋 RL<small id="lvl"></small></h1>
+    <a href="#" id="lnkRestart" hidden>重來</a>
+  </header>
+  <div class="actions" id="restartRow" hidden style="margin-bottom:8px">
+    <button id="btnKeep">繼續玩</button>
+    <button id="btnGiveUp" class="primary">放棄,從第一關重來</button>
+  </div>
+
+  <!-- 選卡 -->
+  <div id="pick" hidden>
+    <h2 id="pickTitle"></h2>
+    <p id="pickNote"></p>
+    <div class="cards" id="offer"></div>
+  </div>
+
+  <!-- 布陣 -->
+  <div id="setup" hidden>
+    <div class="hand" id="handSetup"></div>
+    <div id="setupHint"><span>↑ 前線</span><span>最後一排有粗框的是大本營</span></div>
+    <div id="setupGrid"></div>
+    <div class="line" id="setupStatus"></div>
+    <div class="actions">
+      <button id="btnRandom">隨機排列</button>
+      <button id="btnStart" class="primary">開戰</button>
+    </div>
+  </div>
+
+  <!-- 對戰 -->
+  <div id="game" hidden>
+    <div id="players"></div>
+    <div id="boardBox">
+      <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="pieces"></div>
+    </div>
+    <div class="hand" id="handGame"></div>
+    <div class="line" id="status" role="status" aria-live="polite"></div>
+    <div class="actions">
+      <button id="btnNext" class="primary full" hidden></button>
+    </div>
+  </div>
+
+  <!-- 通關 -->
+  <div id="end" hidden>
+    <h2>通關!</h2>
+    <p>你一個人打贏了全部三關。</p>
+    <div class="actions"><button id="btnNewRun" class="primary full">再玩一輪</button></div>
+  </div>
+
+  <details>
+    <summary>玩法說明</summary>
+    <h2>棋子圖示<small>由大到小,最後三個是特殊棋</small></h2>
+    <div id="legend"></div>
+    <h2>規則</h2>
+    <ul>
+      <li><strong>一個人打全部</strong>:你是淺色棋,其他顏色都是敵人,而且他們是同一隊。第一關一對一(兩人軍棋的棋盤),第二關一對二,第三關一對三(四人軍棋的直線棋盤)。輸一關就要從第一關重來。</li>
+      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打第三關時手上有三張。有「每關幾次」的卡片,每一關都會補滿。</li>
+      <li><strong>目標</strong>:奪下每一個敵人的軍旗。軍旗被奪(或輪到時沒有棋能動)的那一家出局,棋子全部拿掉。你的軍旗被奪就輸了。</li>
+      <li><strong>布陣</strong>:每一關開始前可以重新排自己的 25 顆棋。點兩顆棋交換位置。軍旗只能放大本營,地雷只能放最後兩排,炸彈不能放第一排,行營(圓圈)一開始要空著。</li>
+      <li><strong>大小</strong>:司令 &gt; 軍長 &gt; 師長 &gt; 旅長 &gt; 團長 &gt; 營長 &gt; 連長 &gt; 排長 &gt; 工兵。大吃小,一樣大同歸於盡。</li>
+      <li><strong>炸彈</strong>:碰到任何棋都同歸於盡。<strong>地雷</strong>:不能動,撞上來的棋會陣亡,只有工兵能挖掉它。<strong>軍旗</strong>:不能動。</li>
+      <li><strong>走法</strong>:一般一次走一格。在鐵路(粗線)上可以沿著同一條直線走很多格,不能越過別的棋;工兵在鐵路上可以任意轉彎。</li>
+      <li><strong>行營</strong>(圓圈):在裡面的棋不會被攻擊。<strong>大本營</strong>:棋放進去就不能再動。</li>
+      <li><strong>筆記</strong>:交手後推得出來的事會記在那顆敵棋上。淡淡的圖示加「+」表示「至少是這個等級」,「?」表示也可能是地雷。卡片亮出來的棋會直接顯示。點敵棋可以看文字說明。</li>
+      <li>司令陣亡時,那一家的軍旗會亮出來。連續很久沒有交手算和局,這一關重打。</li>
+      <li>進度會自動存起來,關掉再打開可以接著玩。</li>
+    </ul>
+  </details>
+</main>
+
+<script src="../junqi4/engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  Junqi4.setTeams([0, 1, 1, 1]);                    // 我一個人一隊,其他三家一隊
+  var J = Junqi4.maps.duel, cells = J.cells, N = J.N, mapId = 'duel';
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var $ = function (id) { return document.getElementById(id); };
+  var SEAT = ['你', '紅', '紫', '橘'];
+  var WHO = SEAT.slice();
+  var LEVELS = [null,
+    { map: 'duel', foes: [2] },
+    { map: 'grid', foes: [1, 3] },
+    { map: 'grid', foes: [1, 2, 3] }
+  ];
+
+  /* ---------- 卡片 ---------- */
+  var CARDS = {
+    autopsy:   { name: '驗屍',   desc: '我軍撞上敵棋陣亡時,顯示對方那顆棋是什麼。' },
+    scout:     { name: '偵察',   desc: '開戰時,每個敵人隨機亮出 3 顆棋。' },
+    spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令。' },
+    sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
+    reinforce: { name: '援軍',   desc: '開戰時,我方中央行營多一顆軍長。' },
+    disarm:    { name: '裁軍',   desc: '開戰時,每個敵人隨機少 4 顆棋(司令、地雷、軍旗除外)。' },
+    armor:     { name: '鐵甲',   desc: '每關一次,我方司令該陣亡時不會死:撞到地雷退回原位;碰到炸彈或對方司令,只有對方陣亡。' },
+    march:     { name: '急行軍', desc: '每關 2 次,按下之後這一回合可以連走兩步。', uses: 2 }
+  };
+  var CARD_IDS = Object.keys(CARDS);
+
+  /* ---------- 這一輪的進度 ---------- */
+  // phase:pick 選卡 → setup 布陣 → play 對戰 → (贏了)下一關的 pick
+  var run = null;
+  var state = null, gen = 0, notes = {}, seen = {}, personas = [null, 'math', 'math', 'math'];
+  var layout = null;
+  var SAVE = 'junqirl.run';
+
+  function shuffled(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function has(id) { return run.cards.indexOf(id) >= 0; }
+  function save() {
+    try {
+      localStorage.setItem(SAVE, JSON.stringify({ run: run, state: run.phase === 'play' ? state : null, notes: notes, seen: seen, personas: personas }));
+    } catch (e) { /* 存不了就算了 */ }
+  }
+  function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* 忽略 */ } }
+  function later(fn, ms) {
+    var g = gen;
+    setTimeout(function () { if (g === gen) fn(); }, ms);
+  }
+  function useLevel(level) {
+    mapId = LEVELS[level].map;
+    J = Junqi4.maps[mapId]; cells = J.cells; N = J.N;
+  }
+
+  function show(id) {
+    ['pick', 'setup', 'game', 'end'].forEach(function (x) { $(x).hidden = x !== id; });
+    var m = document.querySelector('main');
+    m.className = id === 'game' ? 'play ' + mapId : '';
+    $('lnkRestart').hidden = id === 'end' || !run || (run.level === 1 && run.phase === 'pick');
+    $('restartRow').hidden = true;
+    $('lvl').textContent = run && id !== 'end' ? '第 ' + run.level + ' 關 · 一對' + '一二三'.charAt(run.level - 1) : '';
+  }
+
+  function newRun() {
+    gen++;
+    run = { level: 1, cards: [], phase: 'pick', offer: null, uses: {} };
+    state = null;
+    showPick();
+  }
+
+  /* ---------- 選卡 ---------- */
+  function showPick() {
+    gen++;
+    run.phase = 'pick';
+    if (!run.offer) run.offer = shuffled(CARD_IDS.filter(function (id) { return !has(id); })).slice(0, 3);
+    useLevel(run.level);
+    save();
+    show('pick');
+    $('pickTitle').textContent = '第 ' + run.level + ' 關:一對' + '一二三'.charAt(run.level - 1);
+    $('pickNote').textContent = '選一張卡片帶進這一關,之後每一關都能用。' +
+      (run.cards.length ? '已經有:' + run.cards.map(function (id) { return CARDS[id].name; }).join('、') + '。' : '');
+    $('offer').innerHTML = run.offer.map(function (id) {
+      var c = CARDS[id];
+      return '<button class="card" data-id="' + id + '"><strong>' + c.name + '</strong><span>' + c.desc + '</span></button>';
+    }).join('');
+  }
+  $('offer').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.card');
+    if (!b || !CARDS[b.dataset.id] || has(b.dataset.id)) return;
+    run.cards.push(b.dataset.id);
+    run.offer = null;
+    showSetup();
+  });
+
+  /* ---------- 手上的卡片 ---------- */
+  var armed = false;            // 急行軍已按下,這一步走完還能再走一步
+  function left(id) { return run.uses[id] === undefined ? (CARDS[id].uses || 0) : run.uses[id]; }
+  function renderHand() {
+    var playing = run.phase === 'play';
+    var html = run.cards.map(function (id) {
+      var c = CARDS[id], cls = '', label = c.name;
+      if (id === 'march' && playing) {
+        label += ' ×' + left(id);
+        cls = armed ? 'use on' : left(id) > 0 ? 'use' : 'spent';
+      }
+      if (id === 'armor' && playing && !myArmor()) cls = 'spent';
+      return '<button class="' + cls + '" data-id="' + id + '">' + label + '</button>';
+    }).join('');
+    $('handSetup').innerHTML = html;
+    $('handGame').innerHTML = html;
+  }
+  function myArmor() {
+    for (var p = 0; p < N; p++) if (state && state.board[p] && state.board[p].side === 0 && state.board[p].armor) return true;
+    return false;
+  }
+  function handClick(ev) {
+    var b = ev.target.closest('button');
+    if (!b) return;
+    var id = b.dataset.id, c = CARDS[id];
+    var line = run.phase === 'play' ? $('status') : $('setupStatus');
+    if (id === 'march' && run.phase === 'play' && !busy && state && !state.over && state.turn === 0 && (armed || left(id) > 0)) {
+      armed = !armed;
+      renderHand();
+      line.innerHTML = armed ? '<b>急行軍</b>:這一步走完,可以再走一步。再按一次取消。' : '急行軍取消了。';
+      return;
+    }
+    line.innerHTML = '<b>' + c.name + '</b>:' + c.desc;
+  }
+  $('handSetup').addEventListener('click', handClick);
+  $('handGame').addEventListener('click', handClick);
+
+  /* ---------- 布陣 ---------- */
+  var setupSel = -1;
+  function showSetup() {
+    gen++;
+    run.phase = 'setup';
+    useLevel(run.level);
+    if (!layout) {
+      try { layout = JSON.parse(localStorage.getItem('junqirl.layout') || 'null'); } catch (e) { layout = null; }
+      if (!layout || !J.validLayout(0, layout)) layout = J.randomLayout(0);
+    }
+    setupSel = -1;
+    save();
+    show('setup');
+    renderHand();
+    renderSetup();
+  }
+  function iconHTML(type, dark, widthPct) {
+    var col = type <= 9 ? 9 - type : type - 1;
+    return '<span class="icon" style="' + (widthPct ? 'width:' + widthPct + '%;' : '') +
+      'background-position:' + (col / 11 * 100) + '% ' + (dark ? 100 : 0) + '%"></span>';
+  }
+  function renderSetup() {
+    var html = '', lr, lc;
+    for (lr = 0; lr < 6; lr++) for (lc = 0; lc < 5; lc++) {
+      var p = J.pos(0, lr, lc);
+      if (J.isCamp(p)) { html += '<div class="camp"></div>'; continue; }
+      var t = layout[p], cls = 'slot' + (J.isHQ(p) ? ' hq' : '');
+      if (p === setupSel) cls += ' sel';
+      else if (setupSel >= 0 && !(J.canPlace(layout[setupSel], p, 0) && J.canPlace(t, setupSel, 0))) cls += ' dim';
+      html += '<button class="' + cls + '" data-pos="' + p + '">' + iconHTML(t, false) + '<small>' + J.NAMES[t] + '</small></button>';
+    }
+    $('setupGrid').innerHTML = html;
+    $('setupStatus').textContent = setupSel >= 0
+      ? '已選「' + J.NAMES[layout[setupSel]] + '」,再點另一顆交換位置。'
+      : '布陣:點兩顆棋交換位置,排好按「開戰」。';
+  }
+  $('setupGrid').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.slot');
+    if (!b) return;
+    var p = +b.dataset.pos;
+    if (setupSel < 0) setupSel = p;
+    else if (setupSel === p) setupSel = -1;
+    else if (J.canPlace(layout[setupSel], p, 0) && J.canPlace(layout[p], setupSel, 0)) {
+      var t = layout[p]; layout[p] = layout[setupSel]; layout[setupSel] = t;
+      setupSel = -1;
+    } else setupSel = p;
+    renderSetup();
+  });
+  $('btnRandom').addEventListener('click', function () { layout = J.randomLayout(0); setupSel = -1; renderSetup(); });
+  $('btnStart').addEventListener('click', startLevel);
+
+  /* ---------- 棋盤的座標:照引擎的格線原樣畫 ---------- */
+  var M = 3, S = 36, W = 0, H = 0, px = [], py = [];
+  function layoutBoard() {
+    var cols = mapId === 'duel' ? 5 : 10, rows = mapId === 'duel' ? 12 : 15;
+    W = M * 2 + S * cols; H = M * 2 + S * rows;
+    px = []; py = [];
+    for (var i = 0; i < N; i++) { px.push(M + (cells[i].C + 0.5) * S); py.push(M + (cells[i].R + 0.5) * S); }
+  }
+  function X(p) { return px[p]; }
+  function Y(p) { return py[p]; }
+  function el(name, attrs, parent) {
+    var node = document.createElementNS(SVGNS, name);
+    for (var k in attrs) node.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  var sel = -1, dests = [], busy = true, lastEv = null;
+  var board = $('board'), piecesEl = $('pieces'), layerMarks;
+  var nodes = {};
+
+  function buildBoard() {
+    layoutBoard();
+    board.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    while (board.firstChild) board.removeChild(board.firstChild);
+    el('rect', { 'class': 'felt', x: 0.5, y: 0.5, width: W - 1, height: H - 1, rx: 6 }, board);
+    if (mapId === 'grid') {
+      // 左右兩家的陣地緊貼著,但只有前線相通:中間畫一道縫
+      el('line', { 'class': 'gap', x1: W / 2, y1: 0, x2: W / 2, y2: M + S * 5 }, board);
+      el('line', { 'class': 'gap', x1: W / 2, y1: M + S * 10, x2: W / 2, y2: H }, board);
+    }
+    var p, seenLink = {};
+    var gRoad = el('g', {}, board), gRail = el('g', {}, board);
+    J.lines.forEach(function (ids) {
+      for (var j = 1; j < ids.length; j++) {
+        var a = ids[j - 1], b = ids[j], key = Math.min(a, b) + '-' + Math.max(a, b);
+        if (seenLink[key]) continue;
+        seenLink[key] = 1;
+        el('line', { 'class': 'rail', x1: X(a), y1: Y(a), x2: X(b), y2: Y(b) }, gRail);
+      }
+    });
+    for (p = 0; p < N; p++) J.roadAdj[p].forEach(function (q) {
+      if (q < p || seenLink[p + '-' + q]) return;
+      el('line', { 'class': 'road', x1: X(p), y1: Y(p), x2: X(q), y2: Y(q) }, gRoad);
+    });
+    for (p = 0; p < N; p++) {
+      if (J.isCamp(p)) el('ellipse', { 'class': 'spot', cx: X(p), cy: Y(p), rx: S * 0.4, ry: S * 0.4 }, board);
+      else el('rect', { 'class': 'spot', x: X(p) - S * 0.36, y: Y(p) - S * 0.3, width: S * 0.72, height: S * 0.6, rx: 3,
+        style: J.isHQ(p) ? 'stroke-width:2.6' : '' }, board);
+    }
+    layerMarks = el('g', {}, board);
+    piecesEl.innerHTML = ''; nodes = {};
+  }
+
+  /* ---------- 畫棋子與記號 ---------- */
+  function place(node, p) {
+    node.style.left = (X(p) / W * 100) + '%';
+    node.style.top = (Y(p) / H * 100) + '%';
+    node.style.width = ((S - 2) / W * 100) + '%';
+    node.style.height = ((S - 2) / H * 100) + '%';
+  }
+  function faceOf(pc) {
+    // 看得到的:自己的棋、亮出來的軍旗、卡片亮出來的棋、結束後全部
+    return (pc.side === 0 || pc.revealed || seen[pc.id] || state.over) ? pc.type : 0;
+  }
+
+  // 筆記:只記你自己從交手結果推得出來的事。棋子 id → { min, exact, mine }
+  function learn(ev) {
+    var a = ev.attacker, d = ev.defender, n;
+    if (!d) return;
+    function note(pc) { return notes[pc.id] || (notes[pc.id] = { min: 0, exact: 0, mine: false }); }
+    if (a.side === 0 && (ev.result === 'lose' || ev.result === 'bounce') && !ev.armor) {
+      n = note(d);
+      if (a.type === 9) n.exact = J.MINE;                         // 連司令都輸,只可能是地雷
+      else {
+        n.min = Math.max(n.min, a.type + 1);
+        if (!d.moved && a.type !== 1) n.mine = true;              // 工兵輸了就不會是地雷
+      }
+    } else if (a.side === 0 && ev.result === 'bounce') {
+      note(d).exact = J.MINE;                                     // 鐵甲司令被彈回來:那是地雷
+    } else if (d.side === 0 && ev.result === 'win') {
+      n = note(a);
+      if (d.type === J.MINE) n.exact = 1;
+      else if (d.type <= 9) n.min = Math.max(n.min, d.type + 1);
+    }
+  }
+  function noteOf(pc) {
+    var n = notes[pc.id];
+    if (!n || pc.side === 0) return null;
+    if (n.exact) return { type: n.exact, exact: true, mine: false };
+    if (!n.min) return null;
+    var maybeMine = n.mine && !pc.moved;
+    if (n.min >= 9 && !maybeMine) return { type: 9, exact: true, mine: false };
+    return { type: Math.min(9, n.min), exact: false, mine: maybeMine };
+  }
+  function noteText(pc) {
+    if (seen[pc.id] || pc.revealed) return '是' + J.NAMES[pc.type];
+    var n = noteOf(pc);
+    if (!n) return '';
+    if (n.exact) return '確定是' + J.NAMES[n.type];
+    return J.NAMES[n.type] + '以上' + (n.mine ? ',也可能是地雷' : '');
+  }
+
+  function render() {
+    var alive = {}, p, pc, node;
+    var movable = !busy && state.turn === 0 && !state.over;
+    for (p = 0; p < N; p++) {
+      pc = state.board[p];
+      if (!pc) continue;
+      alive[pc.id] = 1;
+      node = nodes[pc.id];
+      if (!node) {
+        node = document.createElement('div');
+        piecesEl.appendChild(node);
+        nodes[pc.id] = node;
+        node._face = -1;
+      }
+      place(node, p);
+      var face = faceOf(pc), memo = face ? null : noteOf(pc);
+      var key = face ? String(face) : memo ? 'n' + memo.type + (memo.exact ? 'e' : memo.mine ? 'm' : '') : '';
+      if (key !== node._face) {
+        if (face) node.innerHTML = iconHTML(face, pc.side !== 0, 96);
+        else if (memo) node.innerHTML = iconHTML(memo.type, true, 96) + (memo.exact ? '' : '<span class="plus">' + (memo.mine ? '?' : '+') + '</span>');
+        else node.innerHTML = '';
+        node._face = key;
+      }
+      var cls = 'pc s' + pc.side;
+      if (memo) cls += ' note' + (memo.exact ? ' exact' : '');
+      if (pc.armor) cls += ' armor';
+      if (p === sel) cls += ' sel';
+      if (lastEv && lastEv.to === p && lastEv.result !== 'bounce' && !state.over) cls += ' arrived';
+      if (movable && sel < 0 && pc.side === 0 && !J.legalMoves(state.board, p).length) cls += ' dim';
+      node.className = cls;
+    }
+    Object.keys(nodes).forEach(function (id) {
+      if (alive[id]) return;
+      var n = nodes[id];
+      delete nodes[id];
+      n.classList.add('gone');
+      setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, 300);
+    });
+    renderMarks();
+    renderChips();
+    renderHand();
+  }
+
+  function renderMarks() {
+    while (layerMarks.firstChild) layerMarks.removeChild(layerMarks.firstChild);
+    if (lastEv && !state.over) {
+      el('ellipse', { 'class': 'from', cx: X(lastEv.from), cy: Y(lastEv.from), rx: S * 0.28, ry: S * 0.28 }, layerMarks);
+    }
+    dests.forEach(function (p) {
+      if (state.board[p]) el('rect', { 'class': 'hit', x: X(p) - S / 2 + 0.5, y: Y(p) - S / 2 + 0.5, width: S - 1, height: S - 1, rx: 4 }, layerMarks);
+      else el('circle', { 'class': 'dest', cx: X(p), cy: Y(p), r: S * 0.2 + 1 }, layerMarks);
+    });
+    // 輪到誰:那一家陣地外側的橫條
+    if (!state.over) {
+      var t = state.turn, left0 = mapId === 'duel' || t === 0 || t === 3, top = mapId === 'duel' ? t === 2 : t >= 2;
+      el('rect', { 'class': 'turnbar', rx: 1.5, x: M + (left0 ? 0 : S * 5) + 4, y: top ? 0 : H - 3, width: S * 5 - 8, height: 3 }, layerMarks);
+    }
+  }
+
+  function renderChips() {
+    var count = [0, 0, 0, 0], p, html = '';
+    for (p = 0; p < N; p++) if (state.board[p]) count[state.board[p].side]++;
+    [0].concat(LEVELS[run.level].foes).forEach(function (k) {
+      html += '<div class="chip' + (!state.alive[k] ? ' out' : (!state.over && state.turn === k ? ' turn' : '')) + '"><i class="k' + k + '"></i>' +
+        WHO[k] + '<b>' + count[k] + '</b></div>';
+    });
+    $('players').innerHTML = html;
+  }
+
+  function setStatus(html) { $('status').innerHTML = html; }
+  function badge(pos, kind, text) {
+    var b = document.createElement('div');
+    b.className = 'badge ' + kind;
+    b.textContent = text;
+    b.style.left = ((X(pos) + S / 2) / W * 100) + '%';
+    b.style.top = ((Y(pos) - S / 2) / H * 100) + '%';
+    piecesEl.appendChild(b);
+    setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b); }, 1100);
+  }
+
+  /* ---------- 開一關 ---------- */
+  function startLevel() {
+    gen++;
+    try { localStorage.setItem('junqirl.layout', JSON.stringify(layout)); } catch (e) { /* 忽略 */ }
+    useLevel(run.level);
+    var foes = LEVELS[run.level].foes, copy = {}, k, p;
+    for (k in layout) copy[k] = layout[k];
+    var pool = shuffled(J.PERSONA_IDS), lay = [copy, null, null, null];
+    personas = [null, 'math', 'math', 'math'];
+    foes.forEach(function (s, i) { personas[s] = pool[i]; lay[s] = J.randomLayout(s); });
+    state = J.newGame(lay, 0, personas);
+    notes = {}; seen = {}; run.uses = {}; armed = false;
+
+    // 開戰時生效的卡片
+    foes.forEach(function (s) {
+      var mine = [];
+      for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === s) mine.push(p);
+      if (has('disarm')) {
+        shuffled(mine.filter(function (q) { var t = state.board[q].type; return t <= 8 || t === J.BOMB; })).slice(0, 4).forEach(function (q) {
+          state.board[q] = null;
+          mine.splice(mine.indexOf(q), 1);
+        });
+      }
+      mine.forEach(function (q) {
+        var t = state.board[q].type;
+        if ((has('spy') && t === 9) || (has('sweeper') && t === J.MINE)) seen[state.board[q].id] = 1;
+      });
+      if (has('scout')) {
+        shuffled(mine.filter(function (q) { return !seen[state.board[q].id]; })).slice(0, 3).forEach(function (q) { seen[state.board[q].id] = 1; });
+      }
+    });
+    if (has('reinforce')) J.addPiece(state, J.pos(0, 2, 2), 0, 8);
+    if (has('armor')) for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === 0 && state.board[p].type === 9) state.board[p].armor = 1;
+
+    run.phase = 'play';
+    enterGame();
+    save();
+    setStatus('輪到你:點一顆自己的棋。');
+  }
+  function enterGame() {
+    for (var s = 1; s <= 3; s++) WHO[s] = SEAT[s] + (J.PERSONAS[personas[s]] ? J.PERSONAS[personas[s]].name : '');
+    state.personas = personas;
+    sel = -1; dests = []; lastEv = null; busy = false;
+    show('game');
+    $('btnNext').hidden = true;
+    buildBoard();
+    render();
+  }
+
+  function describe(ev) {
+    var a = ev.attacker, d = ev.defender, text = '', res = ev.result;
+    if (d) {
+      text = '<b>' + WHO[a.side] + '</b>' + (a.side === 0 ? '的' + J.NAMES[a.type] : '') + ' 攻擊 <b>' + WHO[d.side] + '</b>' +
+        (d.side === 0 ? '的' + J.NAMES[d.type] : '') + ':' +
+        (res === 'flag' ? '奪下軍旗!' : res === 'bounce' ? '撞上地雷,鐵甲擋住了,退回原位。' :
+          res === 'win' ? '攻方勝。' : res === 'lose' ? '攻方敗。' : '同歸於盡。');
+      if (ev.armor && res !== 'bounce') text += ' 鐵甲擋下了這一擊。';
+      if (ev.shown) text += ' 驗屍:對方是<b>' + J.NAMES[d.type] + '</b>。';
+    }
+    ev.commanderDied.forEach(function (s) { if (state.alive[s]) text += ' ' + WHO[s] + '的司令陣亡,軍旗亮出來了。'; });
+    ev.eliminated.forEach(function (s) { text += ' <b>' + WHO[s] + '</b>' + (res === 'flag' && d && d.side === s ? '' : '無棋可走,') + '出局。'; });
+    return text;
+  }
+
+  /** 讓棋子沿著 route(一串位置)走過去;回傳動畫要花的毫秒數 */
+  function walk(node, route) {
+    var pts = [], total = 0, i;
+    for (i = 0; i < route.length; i++) {
+      place(node, route[i]);
+      pts.push({ left: node.style.left, top: node.style.top, xy: [X(route[i]), Y(route[i])] });
+      if (i) total += Math.hypot(pts[i].xy[0] - pts[i - 1].xy[0], pts[i].xy[1] - pts[i - 1].xy[1]);
+    }
+    var dur = Math.min(900, 170 + total * 1.4);
+    if (!node.animate || route.length < 3) {
+      place(node, route[0]);
+      node.getBoundingClientRect();
+      node.style.setProperty('--dur', dur + 'ms');
+      place(node, route[route.length - 1]);
+      return dur;
+    }
+    var frames = [], runLen = 0;
+    for (i = 0; i < pts.length; i++) {
+      if (i) runLen += Math.hypot(pts[i].xy[0] - pts[i - 1].xy[0], pts[i].xy[1] - pts[i - 1].xy[1]);
+      frames.push({ left: pts[i].left, top: pts[i].top, offset: total ? runLen / total : 0 });
+    }
+    node.style.setProperty('--dur', '0ms');
+    node.animate(frames, { duration: dur, easing: 'ease-in-out' });
+    return dur;
+  }
+
+  function canMove(side) {
+    for (var p = 0; p < N; p++) if (state.board[p] && state.board[p].side === side && J.legalMoves(state.board, p).length) return true;
+    return false;
+  }
+
+  function play(from, to) {
+    busy = true;
+    var mover = state.board[from], node = nodes[mover.id];
+    sel = -1; dests = [];
+    var ev = J.move(state, from, to);
+    lastEv = ev;
+    learn(ev);
+    // 驗屍:我軍撞上去陣亡(或被鐵甲救回來),看得到對方是什麼
+    if (has('autopsy') && ev.defender && mover.side === 0 && (ev.result === 'lose' || ev.result === 'tie' || ev.result === 'bounce')) {
+      seen[ev.defender.id] = 1;
+      ev.shown = true;
+    }
+    // 急行軍:這一步走完,還是輪到我
+    var again = false;
+    if (armed && mover.side === 0) {
+      armed = false;
+      run.uses.march = left('march') - 1;
+      if (!state.over && state.alive[0] && canMove(0)) { state.turn = 0; again = true; }
+    }
+    save();
+    renderMarks();
+    Array.prototype.forEach.call(piecesEl.querySelectorAll('.pc'), function (n) { n.classList.remove('sel', 'arrived', 'dim'); });
+    node.classList.add('moving');
+    var dur = walk(node, ev.path);
+    later(function () {
+      node.classList.remove('moving');
+      if (ev.defender) {
+        if (ev.armor) badge(to, 'armor', '甲');
+        else if (ev.result === 'lose') badge(to, 'lose', '敗');
+        else if (ev.result === 'tie') badge(to, 'tie', '同');
+      }
+      render();
+      var msg = describe(ev);
+      if (again) msg += (msg ? ' ' : '') + '<b>急行軍</b>:再走一步。';
+      later(function () { next(msg); }, ev.defender ? 650 : 120);
+    }, dur + 30);
+  }
+
+  function next(msg) {
+    msg = msg ? msg + ' ' : '';
+    if (state.over) { finish(msg); return; }
+    if (state.turn === 0) {
+      busy = false;
+      render();
+      setStatus(msg + '輪到你。');
+      return;
+    }
+    busy = true;
+    render();
+    setStatus(msg + '<b>' + WHO[state.turn] + '</b> 思考中…');
+    later(function () {
+      var m = J.chooseMove(state, state.turn);
+      play(m.from, m.to);
+    }, 320);
+  }
+
+  /** 這一關打完了 */
+  function finish(msg) {
+    busy = true;
+    render();
+    var w = state.over.winner, btn = $('btnNext');
+    btn.hidden = false;
+    if (w === 0 && run.level < 3) {
+      run.level++; run.phase = 'pick'; run.offer = null;
+      save();
+      setStatus(msg + '<b>過關!</b>');
+      btn.textContent = '下一關:選卡片';
+      btn.onclick = showPick;
+    } else if (w === 0) {
+      forget();
+      setStatus(msg + '<b>你打贏了三個敵人!</b>');
+      btn.textContent = '通關';
+      btn.onclick = function () { gen++; run.phase = 'end'; show('end'); };
+    } else if (w < 0) {
+      run.phase = 'setup';
+      save();
+      setStatus(msg + '太久沒有交手,和局。這一關重打。');
+      btn.textContent = '重打這一關';
+      btn.onclick = showSetup;
+    } else {
+      forget();
+      setStatus(msg + '<b>你輸了。</b>這一輪結束。');
+      btn.textContent = '從第一關重來';
+      btn.onclick = newRun;
+    }
+    $('lnkRestart').hidden = true;
+  }
+
+  /* ---------- 點擊:不用點準,自動吸到最近的候選位置 ---------- */
+  function nearest(cands, x, y, limit) {
+    var best = -1, bestD = limit || 1.2;
+    cands.forEach(function (p) {
+      var d = Math.hypot((x - X(p)) / S, (y - Y(p)) / S);
+      if (d < bestD) { bestD = d; best = p; }
+    });
+    return best;
+  }
+  board.addEventListener('click', function (ev) {
+    if (busy || !state || state.over || state.turn !== 0) return;
+    var rect = board.getBoundingClientRect();
+    var x = (ev.clientX - rect.left) / rect.width * W, y = (ev.clientY - rect.top) / rect.height * H;
+    var mine = [], all = [], p;
+    for (p = 0; p < N; p++) {
+      all.push(p);
+      if (state.board[p] && state.board[p].side === 0 && J.legalMoves(state.board, p).length) mine.push(p);
+    }
+    var cands = sel >= 0 ? dests.concat(mine) : mine;
+    var exact = nearest(all, x, y, 0.55), hit;
+    if (exact >= 0 && cands.indexOf(exact) >= 0) hit = exact;
+    else if (exact >= 0 && state.board[exact]) {
+      var pc = state.board[exact], info = pc.side === 0 ? '' : noteText(pc);
+      if (info) setStatus('<b>' + WHO[pc.side] + '</b> 的這顆棋:' + info + '。');
+      else if (sel >= 0) setStatus('已選 <b>' + J.NAMES[state.board[sel].type] + '</b>:那裡不能走。點綠點移動,點紅框攻擊。');
+      return;
+    } else hit = nearest(cands, x, y);
+    if (hit < 0 || hit === sel) { sel = -1; dests = []; render(); setStatus('輪到你:點一顆自己的棋。'); return; }
+    if (sel >= 0 && dests.indexOf(hit) >= 0) { play(sel, hit); return; }
+    sel = hit;
+    dests = J.legalMoves(state.board, hit);
+    render();
+    setStatus('已選 <b>' + J.NAMES[state.board[hit].type] + '</b>:點綠點移動,點紅框攻擊。');
+  });
+
+  $('lnkRestart').addEventListener('click', function (ev) { ev.preventDefault(); $('restartRow').hidden = !$('restartRow').hidden; });
+  $('btnKeep').addEventListener('click', function () { $('restartRow').hidden = true; });
+  $('btnGiveUp').addEventListener('click', function () { forget(); newRun(); });
+  $('btnNewRun').addEventListener('click', newRun);
+
+  (function () {
+    var html = '';
+    [9, 8, 7, 6, 5, 4, 3, 2, 1, 10, 11, 12].forEach(function (t) {
+      html += '<div><span class="box">' + iconHTML(t, false) + '</span>' + J.NAMES[t] + '</div>';
+    });
+    $('legend').innerHTML = html;
+  })();
+
+  /* ---------- 接著上次的進度 ---------- */
+  function restore() {
+    var g;
+    try { g = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { return false; }
+    var r = g && g.run;
+    if (!r || !(r.level >= 1 && r.level <= 3) || !Array.isArray(r.cards) || r.cards.some(function (id) { return !CARDS[id]; })) return false;
+    if (r.offer && (!Array.isArray(r.offer) || r.offer.some(function (id) { return !CARDS[id]; }))) r.offer = null;
+    r.uses = r.uses || {};
+    run = r;
+    if (r.phase === 'play') {
+      var st = g.state;
+      useLevel(r.level);
+      if (!st || st.over || !Array.isArray(st.board) || st.board.length !== N || !Array.isArray(st.alive) || !Array.isArray(g.personas)) { showSetup(); return true; }
+      state = st; notes = g.notes || {}; seen = g.seen || {}; personas = g.personas;
+      gen++;
+      enterGame();
+      next('接著上次的棋局。');
+    } else if (r.phase === 'setup') showSetup();
+    else showPick();
+    return true;
+  }
+  if (!restore()) newRun();
+})();
+</script>
+<script>
+// 用網址開啟時,把遊戲存到裝置上,之後沒網路也能玩(直接開檔案時不需要)
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('../../sw.js').catch(function () { /* 不支援就照常使用 */ });
+}
+</script>
+</body>
+</html>

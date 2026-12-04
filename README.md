@@ -12,6 +12,7 @@
 - [德州撲克 Texas Hold'em](https://glennfriend.github.io/online-web-game-public/app/holdem/) — 對戰 3 個電腦對手,純遊戲籌碼。
 - [兩人軍棋](https://glennfriend.github.io/online-web-game-public/app/junqi/) — 陸軍棋布陣暗棋,和電腦對戰。
 - [四人軍棋](https://glennfriend.github.io/online-web-game-public/app/junqi4/) — 四國軍棋 2 對 2,你和一個電腦隊友對抗另外兩家。四個陣地排成上下兩排,手機直拿也能看清楚。
+- [軍棋 RL](https://glennfriend.github.io/online-web-game-public/app/junqirl/) — Roguelike 軍棋:一個人連打三關(一對一、一對二、一對三),每關前三選一拿卡片,卡片帶到下一關。
 - [圍牆棋](https://glennfriend.github.io/online-web-game-public/app/walls/) — 走棋、蓋牆、圍地盤。2 ~ 4 人,和電腦對戰,可選破牆道具。
 - [消珠RL](https://glennfriend.github.io/online-web-game-public/app/match3/) — 光暗火水木心三消,6×5 版面,一局 20 關、每關 20 回合,過關可三選一拿卡片。測試版。
 

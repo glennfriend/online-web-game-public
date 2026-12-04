@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSION = 'games-v52';
+var VERSION = 'games-v53';
 
 var FILES = [
   'index.html',
@@ -31,6 +31,7 @@ var FILES = [
   'app/junqi4/index.html',
   'app/junqi4/engine.js',
   'app/junqi4/themes/rounded.png',
+  'app/junqirl/index.html',
   'app/walls/index.html',
   'app/walls/engine.js',
   'app/match3/index.html'
