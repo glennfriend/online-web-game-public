@@ -306,8 +306,9 @@
     spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令。' },
     sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
     reinforce: { name: '援軍',   desc: '開戰時,我方中央行營多一顆軍長。' },
-    disarm:    { name: '裁軍',   desc: '開戰時,每個敵人隨機少 4 顆棋(司令、地雷、軍旗除外)。' },
+    disarm:    { name: '裁軍',   desc: '開戰時,每個敵人隨機少 3 顆棋(司令、地雷、軍旗除外)。' },
     armor:     { name: '鐵甲',   desc: '每關一次,我方司令該陣亡時不會死:撞到地雷退回原位;碰到炸彈或對方司令,只有對方陣亡。' },
+    promote:   { name: '晉升',   desc: '開戰時,我方隨機 3 顆棋(排長、連長、營長、團長)升一級。' },
     march:     { name: '急行軍', desc: '每關 2 次,按下之後這一回合可以連走兩步。', uses: 2 }
   };
   var CARD_IDS = Object.keys(CARDS);
@@ -669,7 +670,7 @@
       var mine = [];
       for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === s) mine.push(p);
       if (has('disarm')) {
-        shuffled(mine.filter(function (q) { var t = state.board[q].type; return t <= 8 || t === J.BOMB; })).slice(0, 4).forEach(function (q) {
+        shuffled(mine.filter(function (q) { var t = state.board[q].type; return t <= 8 || t === J.BOMB; })).slice(0, 3).forEach(function (q) {
           state.board[q] = null;
           mine.splice(mine.indexOf(q), 1);
         });
@@ -682,6 +683,11 @@
         shuffled(mine.filter(function (q) { return !seen[state.board[q].id]; })).slice(0, 3).forEach(function (q) { seen[state.board[q].id] = 1; });
       }
     });
+    if (has('promote')) {
+      var low = [];
+      for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === 0 && state.board[p].type >= 2 && state.board[p].type <= 5) low.push(p);
+      shuffled(low).slice(0, 3).forEach(function (q) { state.board[q].type++; });
+    }
     if (has('reinforce')) J.addPiece(state, J.pos(0, 2, 2), 0, 8);
     if (has('armor')) for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === 0 && state.board[p].type === 9) state.board[p].armor = 1;
 
