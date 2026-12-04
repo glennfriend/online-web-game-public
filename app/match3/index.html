@@ -284,16 +284,17 @@
   var statusEl = document.getElementById('status');
   var offerEl = document.getElementById('offer'), offerList = document.getElementById('offerList');
 
+  var LINE_LEN = 5;                           // 「連成一直線」條件要幾顆
   var LEVELS_N = 20, TURNS = 20;              // 一局幾關、每關幾回合
   // 關卡設計:第 1 關最簡單、第 20 關最難。每一項是 [條件, 顏色, 數量]
-  //   line:做出幾次該色的橫向/直向連線(方向每局隨機) count:消除幾顆(顏色 null = 任何顏色)
+  //   line:幾次把 5 顆該色連成一直線(橫或直都可以)消除 count:消除幾顆(顏色 null = 任何顏色)
   //   max:該色不能消除超過幾顆                         single:一次行動內消除幾顆
   // A、B 是每一局、每一關隨機挑的兩種不同顏色
   var LEVEL_DEFS = [
     [['line', 'A', 1]],
     [['count', null, 60]],
     [['count', 'A', 12]],
-    [['line', 'A', 2]],
+    [['count', 'A', 14]],
     [['count', null, 75]],
     [['count', 'A', 16]],
     [['single', 'A', 5]],
@@ -366,9 +367,9 @@
   }
 
   /* ---------- 找出可消除的組 ---------- */
-  // 回傳 [{ cells: [[r,c]...], shape: 是否同時有橫排和直排, dirs: 1 = 有橫排、2 = 有直排、3 = 都有 }]
+  // 回傳 [{ cells: [[r,c]...], shape: 是否同時有橫排和直排, line: 這一組裡最長的一條直線有幾顆 }]
   function findGroups() {
-    var parent = [], flag = {}, i;
+    var parent = [], flag = {}, longest = {}, i;
     for (i = 0; i < ROWS * COLS; i++) parent[i] = -1;       // -1 = 不在任何一排裡
     function root(x) { while (parent[x] !== x) x = parent[x]; return x; }
     function addRun(ids, dir) {
@@ -376,9 +377,10 @@
       var a = root(ids[0]);
       ids.forEach(function (id) {
         var b = root(id);
-        if (b !== a) { parent[b] = a; flag[a] = (flag[a] || 0) | (flag[b] || 0); }
+        if (b !== a) { parent[b] = a; flag[a] = (flag[a] || 0) | (flag[b] || 0); longest[a] = Math.max(longest[a] || 0, longest[b] || 0); }
       });
       flag[a] = (flag[a] || 0) | dir;
+      longest[a] = Math.max(longest[a] || 0, ids.length);
     }
     function scan(len, get, id, dir) {
       var start = 0;
@@ -399,7 +401,7 @@
     for (i = 0; i < ROWS * COLS; i++) {
       if (parent[i] === -1) continue;
       var a = root(i);
-      if (!byRoot[a]) { byRoot[a] = { cells: [], shape: flag[a] === 3, dirs: flag[a] }; out.push(byRoot[a]); }
+      if (!byRoot[a]) { byRoot[a] = { cells: [], shape: flag[a] === 3, line: longest[a] }; out.push(byRoot[a]); }
       byRoot[a].cells.push([Math.floor(i / COLS), i % COLS]);
     }
     return out;
@@ -455,7 +457,7 @@
     return LEVEL_DEFS.map(function (def) {
       var A = rnd(KINDS.length), B = (A + 1 + rnd(KINDS.length - 1)) % KINDS.length;
       return def.map(function (d) {
-        return { type: d[0], k: d[1] === null ? null : d[1] === 'A' ? A : B, n: d[2], dir: 1 + rnd(2), got: 0 };
+        return { type: d[0], k: d[1] === null ? null : d[1] === 'A' ? A : B, n: d[2], got: 0 };
       });
     });
   }
@@ -463,7 +465,7 @@
   function condDone(c) { return c.type === 'max' ? c.got <= c.n : c.got >= c.n; }
   function condText(c) {
     var name = c.k === null ? '任何顏色' : '「' + KINDS[c.k] + '」';
-    if (c.type === 'line') return '做出 ' + c.n + ' 次' + name + '的' + (c.dir === 1 ? '橫向' : '直向') + '連線';
+    if (c.type === 'line') return '把 5 顆' + name + '連成一直線(橫或直)消除' + (c.n > 1 ? ' ' + c.n + ' 次' : '');
     if (c.type === 'count') return '消除 ' + c.n + ' 顆' + name;
     if (c.type === 'max') return name + '不能消除超過 ' + c.n + ' 顆';
     return '單次消除 ' + c.n + ' 顆' + name;
@@ -477,9 +479,9 @@
       if (c.type === 'single' && c.k === k) c.got = Math.max(c.got, act[k]);
     });
   }
-  // 消掉了一組 k 色的連線(dirs:1 橫、2 直、3 都有)
-  function tallyLine(k, dirs) {
-    conds().forEach(function (c) { if (c.type === 'line' && c.k === k && (dirs & c.dir)) c.got++; });
+  // 消掉了一組 k 色,裡面最長的一條直線有 line 顆
+  function tallyLine(k, line) {
+    conds().forEach(function (c) { if (c.type === 'line' && c.k === k && line >= LINE_LEN) c.got++; });
   }
   function hud() {
     document.getElementById('score').textContent = score;
@@ -551,7 +553,7 @@
       L.push('  ' + (c.type === 'max' ? (c.got > c.n ? '✗' : '○') : (c.got >= c.n ? '✓' : '…')) + ' ' + condText(c) + ':' + c.got + ' / ' + c.n);
     });
     L.push('  這次行動已消除:' + act.map(function (n, k) { return KINDS[k] + ' ' + n; }).join(' ') + '(「單次消除」看這個)');
-    L.push('【全部關卡】(顏色每局隨機;橫向/直向也是)');
+    L.push('【全部關卡】(顏色每局隨機)');
     levels.forEach(function (cs, n) {
       L.push('  ' + (n + 1 < level ? '✓' : n + 1 === level ? '▶' : ' ') + ' ' + (n + 1) + '. ' + levelText(cs));
     });
@@ -628,7 +630,7 @@
       var cells = [];
       groups.forEach(function (g) {
         var n = g.cells.length, pts = groupScore(n, g.shape) * chain, k = at(g.cells[0]).k;
-        tally(k, n); tallyLine(k, g.dirs);
+        tally(k, n); tallyLine(k, g.line);
         note('第' + chain + '波 ' + KINDS[at(g.cells[0]).k] + ' ' + n + '顆:' + (n * (n - 1) / 2) + (g.shape ? '+5(L/T)' : '') +
           ' ×連鎖' + chain + ' = ' + pts);
         floatText(g.cells, pts, chain > 1 ? '連鎖×' + chain : (g.shape ? 'L/T' : ''));
