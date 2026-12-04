@@ -37,18 +37,19 @@
     padding: 10px 14px; margin-bottom: 8px;
   }
   #hud .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-  #score { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  #hud .stat { font-size: 13px; color: var(--muted); }
+  #hud .stat b { display: block; font-size: 34px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+  #hud .stat b small { font-size: 15px; font-weight: 400; color: var(--muted); }
+  #hud .stat.low b { color: #d0402b; }
   #hud .side { text-align: right; font-size: 13px; color: var(--muted); line-height: 1.6; font-variant-numeric: tabular-nums; }
   #hud .side b { color: var(--ink); font-weight: 600; }
-  #nextRow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
-  #nextRow b { color: var(--ink); }
-  #nextRow span { flex: 1; }
-  #coins { font-size: 18px; font-variant-numeric: tabular-nums; }
-  #btnBuy {
-    min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px;
-    background: var(--accent); color: #fff; font: inherit; font-size: 14px; cursor: pointer; touch-action: manipulation;
-  }
-  #btnBuy:disabled { background: transparent; color: var(--muted); border-color: var(--border); cursor: default; }
+  #goals { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 14px; }
+  .goal { display: flex; align-items: center; gap: 6px; line-height: 1.8; }
+  .goal .dot { flex: none; width: 14px; height: 14px; margin: 0; }
+  .goal .t { flex: 1; }
+  .goal .p { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .goal.done .p { color: var(--ok); }
+  .goal.bad .p { color: #d0402b; }
 
   /* 版面 */
   #board {
@@ -97,7 +98,7 @@
 
   /* 手上的卡片 */
   #hand { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  #hand:empty::before { content: "還沒有卡片,存夠金幣就能抽卡三選一。"; font-size: 13px; color: var(--muted); }
+  #hand:empty::before { content: "還沒有卡片,每過一關可以三選一。"; font-size: 13px; color: var(--muted); }
   .card {
     border: 1px solid var(--border); background: var(--panel); color: var(--ink); border-radius: 10px;
     font: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
@@ -114,13 +115,18 @@
   .t-infect { background: #7448c2; } .t-clear { background: #de4a35; } .t-other { background: #3a9d55; } .t-passive { background: #7a7f89; }
 
   /* 三選一 */
-  #offer {
+  #offer, #end {
     position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.55);
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
-  #offer[hidden] { display: none; }
-  #offer .box { width: 100%; max-width: 420px; max-height: 100%; overflow: auto; background: var(--bg); border-radius: 14px; padding: 16px; }
-  #offer h2 { margin: 0 0 12px; font-size: 18px; }
+  #offer[hidden], #end[hidden] { display: none; }
+  #offer .box, #end .box { width: 100%; max-width: 420px; max-height: 100%; overflow: auto; background: var(--bg); border-radius: 14px; padding: 16px; }
+  #offer h2, #end h2 { margin: 0 0 12px; font-size: 18px; }
+  #end p { margin: 0 0 14px; font-size: 15px; line-height: 1.7; }
+  #end button {
+    width: 100%; min-height: 48px; border: 1px solid var(--accent); border-radius: 10px;
+    background: var(--accent); color: #fff; font: inherit; font-size: 16px; cursor: pointer;
+  }
   #offer .card { display: block; width: 100%; padding: 12px 14px; margin-bottom: 8px; }
   #offer .card strong { font-size: 17px; }
   #offer .card span.d { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
@@ -141,6 +147,7 @@
   <header>
     <h1>元素消消</h1>
     <nav>
+      <a href="#" id="lnkWin">測試:過關</a>
       <a href="#" id="lnkDraw">測試:抽卡</a>
       <a href="#" id="lnkCd">測試:冷卻歸零</a>
       <a href="#" id="lnkDead">測試:無步可走</a>
@@ -150,16 +157,14 @@
 
   <div id="hud">
     <div class="top">
-      <div id="score">0</div>
+      <div class="stat">關卡<b><span id="level">1</span><small> / <span id="levelN"></span></small></b></div>
+      <div class="stat" id="turnsBox">剩餘回合<b id="turns">0</b></div>
       <div class="side">
-        <div>最高 <b id="best">0</b></div>
-        <div>回合 <b id="moves">0</b></div>
+        <div>分數 <b id="score">0</b></div>
+        <div>最遠 <b id="best">-</b></div>
       </div>
     </div>
-    <div id="nextRow">
-      <span>金幣 <b id="coins">0</b></span>
-      <button id="btnBuy">抽卡</button>
-    </div>
+    <div id="goals"></div>
   </div>
 
   <div id="board" aria-label="遊戲版面"></div>
@@ -175,13 +180,14 @@
     <summary>玩法與計分</summary>
     <ul>
       <li>滑動(或先點一顆、再點隔壁一顆)交換相鄰的兩顆,橫或直連成 3 顆以上同色就會消除。換了沒有消除會換回來。成功交換一次算 1 回合。</li>
+      <li><b>關卡</b>:一局有 <span class="lvN"></span> 關,每一關有 <span class="tnN"></span> 回合。在回合用完之前達成過關條件就過關;回合用完還沒達成、或是超過「不能消除超過」的上限,就失敗,要從第 1 關重新來。</li>
+      <li><b>過關條件裡的顏色每一局隨機</b>。卡片消掉的方塊也算進過關條件。「單次消除」是指一次行動(一次交換或用一張卡,包含之後的連鎖)裡消掉的顆數。</li>
       <li><b>一組的分數</b>:3 顆 3 分、4 顆 6 分、5 顆 10 分、6 顆 15 分、7 顆 21 分……(n 顆 = n×(n−1)÷2)。</li>
       <li><b>L 形 / T 形</b>(同一組同時有橫排和直排):再加 5 分。</li>
       <li><b>連鎖</b>:落下後又消除,第 2 波 ×2、第 3 波 ×3,依此類推。</li>
       <li><b>卡片本身不給分</b>:卡片消掉或變色的方塊沒有分數;之後連成的消除照上面的規則算。</li>
       <li><b>變色卡(感染、染色)不會馬上消除</b>:變色後連起來的方塊會留著,等你下一次移動方塊(任意相鄰兩顆交換都可以)才一起消除。</li>
-      <li><b>金幣與抽卡</b>:得幾分就拿幾個金幣,花金幣抽卡(三選一),價格每抽一次就變貴。</li>
-      <li><b>卡片</b>:卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。</li>
+      <li><b>卡片</b>:每過一關可以從三張卡片選一張(全部通關共拿 19 張)。卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。進入新的一關時冷卻會歸零。</li>
       <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。已經有的卡片只會再出現更高等級的,選了就直接升級。</li>
       <li>沒有可以走的步時,版面中間會先顯示提示,1 秒後自動重新整理版面。</li>
     </ul>
@@ -192,8 +198,16 @@
 
 <div id="offer" hidden>
   <div class="box">
-    <h2>選一張卡片</h2>
+    <h2 id="offerTitle">選一張卡片</h2>
     <div id="offerList"></div>
+  </div>
+</div>
+
+<div id="end" hidden>
+  <div class="box">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <button id="endBtn">重新開始</button>
   </div>
 </div>
 
@@ -270,12 +284,37 @@
   var statusEl = document.getElementById('status');
   var offerEl = document.getElementById('offer'), offerList = document.getElementById('offerList');
 
-  var COST_BASE = 15, COST_STEP = 25;       // 抽卡價格:第 1 次 15 金幣,之後每次多 25
-  var grid, score, best = 0, moves, coins, bought, drawn, pendingOffers, forced, log;
-  function cost(n) { return COST_BASE + COST_STEP * (n === undefined ? bought : n); }
+  var LEVELS_N = 20, TURNS = 20;              // 一局幾關、每關幾回合
+  // 關卡設計:第 1 關最簡單、第 20 關最難。每一項是 [條件, 顏色, 數量]
+  //   line:做出幾次該色的橫向/直向連線(方向每局隨機) count:消除幾顆(顏色 null = 任何顏色)
+  //   max:該色不能消除超過幾顆                         single:一次行動內消除幾顆
+  // A、B 是每一局、每一關隨機挑的兩種不同顏色
+  var LEVEL_DEFS = [
+    [['line', 'A', 1]],
+    [['count', null, 60]],
+    [['count', 'A', 12]],
+    [['line', 'A', 2]],
+    [['count', null, 75]],
+    [['count', 'A', 16]],
+    [['single', 'A', 5]],
+    [['count', 'A', 12], ['count', 'B', 12]],
+    [['count', null, 90]],
+    [['count', 'A', 20], ['max', 'B', 20]],
+    [['single', 'A', 6]],
+    [['count', 'A', 24]],
+    [['count', null, 110]],
+    [['count', 'A', 20], ['max', 'B', 15]],
+    [['single', 'A', 8]],
+    [['count', 'A', 18], ['count', 'B', 18]],
+    [['count', 'A', 30]],
+    [['count', 'A', 25], ['max', 'B', 12]],
+    [['single', 'A', 10]],
+    [['count', 'A', 30], ['max', 'B', 10]]
+  ];
+  var grid, score, bestLevel = 0, moves, level, turns, levels, act, drawn, forced, log;
   var hand;                                     // [{ card, lv, cd }]
   var busy = false, sel = null, armed = null;   // armed = { i: 手牌位置, picks: [] }
-  try { best = +localStorage.getItem('match3.best') || 0; } catch (e) { /* 沒有也能玩 */ }
+  try { bestLevel = +localStorage.getItem('match3.bestLevel') || 0; } catch (e) { /* 沒有也能玩 */ }
 
   function rnd(n) { return Math.floor(Math.random() * n); }
   function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
@@ -327,7 +366,7 @@
   }
 
   /* ---------- 找出可消除的組 ---------- */
-  // 回傳 [{ cells: [[r,c]...], shape: 是否同時有橫排和直排 }]
+  // 回傳 [{ cells: [[r,c]...], shape: 是否同時有橫排和直排, dirs: 1 = 有橫排、2 = 有直排、3 = 都有 }]
   function findGroups() {
     var parent = [], flag = {}, i;
     for (i = 0; i < ROWS * COLS; i++) parent[i] = -1;       // -1 = 不在任何一排裡
@@ -360,7 +399,7 @@
     for (i = 0; i < ROWS * COLS; i++) {
       if (parent[i] === -1) continue;
       var a = root(i);
-      if (!byRoot[a]) { byRoot[a] = { cells: [], shape: flag[a] === 3 }; out.push(byRoot[a]); }
+      if (!byRoot[a]) { byRoot[a] = { cells: [], shape: flag[a] === 3, dirs: flag[a] }; out.push(byRoot[a]); }
       byRoot[a].cells.push([Math.floor(i / COLS), i % COLS]);
     }
     return out;
@@ -398,12 +437,7 @@
 
   /* ---------- 計分 ---------- */
   function groupScore(n, shape) { return n * (n - 1) / 2 + (shape ? 5 : 0); }
-  function addScore(p) {
-    score += p;
-    coins += p;                               // 得幾分就拿幾個金幣
-    if (score > best) { best = score; try { localStorage.setItem('match3.best', String(best)); } catch (e) {} }
-    hud();
-  }
+  function addScore(p) { score += p; hud(); }
   function floatText(cells, pts, text) {
     var r = 0, c = 0;
     cells.forEach(function (p) { r += p[0]; c += p[1]; });
@@ -416,27 +450,112 @@
     boardEl.appendChild(el);
     setTimeout(function () { el.remove(); }, 820);
   }
+  /* ---------- 關卡與過關條件 ---------- */
+  function makeLevels() {
+    return LEVEL_DEFS.map(function (def) {
+      var A = rnd(KINDS.length), B = (A + 1 + rnd(KINDS.length - 1)) % KINDS.length;
+      return def.map(function (d) {
+        return { type: d[0], k: d[1] === null ? null : d[1] === 'A' ? A : B, n: d[2], dir: 1 + rnd(2), got: 0 };
+      });
+    });
+  }
+  function conds() { return levels[level - 1]; }
+  function condDone(c) { return c.type === 'max' ? c.got <= c.n : c.got >= c.n; }
+  function condText(c) {
+    var name = c.k === null ? '任何顏色' : '「' + KINDS[c.k] + '」';
+    if (c.type === 'line') return '做出 ' + c.n + ' 次' + name + '的' + (c.dir === 1 ? '橫向' : '直向') + '連線';
+    if (c.type === 'count') return '消除 ' + c.n + ' 顆' + name;
+    if (c.type === 'max') return name + '不能消除超過 ' + c.n + ' 顆';
+    return '單次消除 ' + c.n + ' 顆' + name;
+  }
+  function levelText(cs) { return cs.map(condText).join(',而且'); }
+  // 消掉了 n 顆 k 色
+  function tally(k, n) {
+    act[k] += n;
+    conds().forEach(function (c) {
+      if ((c.type === 'count' || c.type === 'max') && (c.k === null || c.k === k)) c.got += n;
+      if (c.type === 'single' && c.k === k) c.got = Math.max(c.got, act[k]);
+    });
+  }
+  // 消掉了一組 k 色的連線(dirs:1 橫、2 直、3 都有)
+  function tallyLine(k, dirs) {
+    conds().forEach(function (c) { if (c.type === 'line' && c.k === k && (dirs & c.dir)) c.got++; });
+  }
   function hud() {
     document.getElementById('score').textContent = score;
-    document.getElementById('best').textContent = best;
-    document.getElementById('moves').textContent = moves;
-    document.getElementById('coins').textContent = coins;
-    var buy = document.getElementById('btnBuy'), has = pool().length > 0;
-    buy.textContent = has ? '抽卡(' + cost() + ' 金幣)' : '卡片都滿級了';
-    buy.disabled = !has || coins < cost();
+    document.getElementById('level').textContent = level;
+    document.getElementById('levelN').textContent = LEVELS_N;
+    document.getElementById('turns').textContent = turns;
+    document.getElementById('turnsBox').classList.toggle('low', turns <= 5);
+    document.getElementById('best').textContent = !bestLevel ? '-' : bestLevel > LEVELS_N ? '已通關' : '第 ' + bestLevel + ' 關';
+    var box = document.getElementById('goals');
+    box.innerHTML = '';
+    conds().forEach(function (c) {
+      var row = document.createElement('div'), t = document.createElement('span'), pr = document.createElement('span');
+      row.className = 'goal' + (c.type === 'max' ? (c.got > c.n ? ' bad' : '') : (c.got >= c.n ? ' done' : ''));
+      if (c.k !== null) { var d = document.createElement('span'); d.className = 'dot k' + c.k; row.appendChild(d); }
+      t.className = 't'; t.textContent = condText(c);
+      pr.className = 'p'; pr.textContent = (c.type === 'single' ? '最多 ' : '') + c.got + ' / ' + c.n;
+      row.appendChild(t); row.appendChild(pr);
+      box.appendChild(row);
+    });
     debug();
+  }
+  function reached(n) {
+    if (n <= bestLevel) return;
+    bestLevel = n;
+    try { localStorage.setItem('match3.bestLevel', String(n)); } catch (e) {}
+  }
+  // 每次行動(交換或用卡)結束後:檢查過關、失敗
+  async function afterAction() {
+    hud();
+    var cs = conds(), over = cs.filter(function (c) { return c.type === 'max' && c.got > c.n; })[0];
+    if (over) return endGame(false, '「' + KINDS[over.k] + '」消除了 ' + over.got + ' 顆,超過上限 ' + over.n + ' 顆。');
+    if (cs.every(condDone)) return levelClear();
+    if (turns <= 0) return endGame(false, '回合用完了,還沒達成過關條件。');
+  }
+  async function levelClear() {
+    note('★ 第 ' + level + ' 關過關(還剩 ' + turns + ' 回合)');
+    if (level >= LEVELS_N) { reached(LEVELS_N + 1); return endGame(true, '20 關全部完成!'); }
+    await offerOnce('第 ' + level + ' 關過關!選一張卡片(第 ' + level + ' / ' + (LEVELS_N - 1) + ' 張)');
+    level++;
+    reached(level);
+    turns = TURNS;
+    act = KINDS.map(function () { return 0; });
+    hand.forEach(function (h) { h.cd = 0; });
+    note('— 進入第 ' + level + ' 關:' + levelText(conds()) + ' —');
+    renderHand(); hud();
+    say('第 ' + level + ' 關:' + levelText(conds()));
+  }
+  function endGame(win, why) {
+    note((win ? '★★ 通關:' : '✗ 失敗:') + why);
+    hud();
+    document.getElementById('endTitle').textContent = win ? '全部通關!' : '第 ' + level + ' 關失敗';
+    document.getElementById('endText').textContent = why + (win ? '' : '要從第 1 關重新開始。') +
+      '(分數 ' + score + ',共走 ' + moves + ' 回合,拿了 ' + hand.length + ' 張卡)';
+    return new Promise(function (done) {
+      document.getElementById('endBtn').onclick = function () {
+        document.getElementById('end').hidden = true;
+        newGame();
+        done();
+      };
+      document.getElementById('end').hidden = false;
+    });
   }
 
   /* ---------- 除錯資訊 ---------- */
   function debug() {
     var L = [], i;
-    L.push('【分數】' + score + ' 分,第 ' + moves + ' 回合,最高 ' + best);
-    var later = [];
-    for (i = 1; i <= 4; i++) later.push(cost(bought + i));
-    L.push('【金幣】' + coins + ' 個(得 1 分 = 1 金幣);已花 ' + (score - coins) + ' 個');
-    L.push('【抽卡】已用金幣抽 ' + bought + ' 次,三選一共出現 ' + drawn + ' 次(含測試抽卡)');
-    L.push('  這次價格 ' + cost() + ' 金幣,' + (coins >= cost() ? '可以抽' : '還差 ' + (cost() - coins) + ' 金幣') +
-      ';之後:' + later.join('、') + ' …(每次 +' + COST_STEP + ')');
+    L.push('【關卡】第 ' + level + ' / ' + LEVELS_N + ' 關,剩 ' + turns + ' 回合(每關 ' + TURNS + ' 回合);分數 ' + score + ',共走 ' + moves + ' 回合');
+    conds().forEach(function (c) {
+      L.push('  ' + (c.type === 'max' ? (c.got > c.n ? '✗' : '○') : (c.got >= c.n ? '✓' : '…')) + ' ' + condText(c) + ':' + c.got + ' / ' + c.n);
+    });
+    L.push('  這次行動已消除:' + act.map(function (n, k) { return KINDS[k] + ' ' + n; }).join(' ') + '(「單次消除」看這個)');
+    L.push('【全部關卡】(顏色每局隨機;橫向/直向也是)');
+    levels.forEach(function (cs, n) {
+      L.push('  ' + (n + 1 < level ? '✓' : n + 1 === level ? '▶' : ' ') + ' ' + (n + 1) + '. ' + levelText(cs));
+    });
+    L.push('【卡片】三選一出現過 ' + drawn + ' 次,手上 ' + hand.length + ' 張');
     L.push('【召喚】' + (forced && forced.left > 0 ? '接下來 ' + forced.left + ' 顆固定是「' + KINDS[forced.k] + '」' : '無'));
     L.push('【落下機率】' + fallProbs().map(function (p, k) { return KINDS[k] + ' ' + pct(p); }).join(' '));
     var po = pool(), W = po.reduce(function (s, x) { return s + x.w; }, 0), cnt = [0, 0, 0, 0, 0];
@@ -451,7 +570,7 @@
       L.push('    現在:' + c.desc(c.vals[h.lv - 1]));
       L.push('    ' + (h.lv < 5 ? '下一級 Lv' + (h.lv + 1) + ':' + c.desc(c.vals[h.lv]) : '已經是最高級'));
     });
-    L.push('【最近得分】');
+    L.push('【最近紀錄】');
     if (!log.length) L.push('  (還沒有)');
     log.forEach(function (t) { L.push('  ' + t); });
     document.getElementById('dbg').textContent = L.join('\n');
@@ -508,7 +627,8 @@
       chain++;
       var cells = [];
       groups.forEach(function (g) {
-        var n = g.cells.length, pts = groupScore(n, g.shape) * chain;
+        var n = g.cells.length, pts = groupScore(n, g.shape) * chain, k = at(g.cells[0]).k;
+        tally(k, n); tallyLine(k, g.dirs);
         note('第' + chain + '波 ' + KINDS[at(g.cells[0]).k] + ' ' + n + '顆:' + (n * (n - 1) / 2) + (g.shape ? '+5(L/T)' : '') +
           ' ×連鎖' + chain + ' = ' + pts);
         floatText(g.cells, pts, chain > 1 ? '連鎖×' + chain : (g.shape ? 'L/T' : ''));
@@ -524,7 +644,9 @@
   }
   // 卡片直接消除:不給分。之後落下造成的消除照一般規則算(從第 1 波開始)
   async function blast(cells) {
-    note('卡片消除 ' + cells.length + '顆(卡片本身不給分)');
+    note('卡片消除 ' + cells.length + '顆(卡片本身不給分,但算進過關條件)');
+    cells.forEach(function (q) { tally(at(q).k, 1); });
+    hud();
     await removeCells(cells);
     await collapse();
     await resolve(0);
@@ -579,12 +701,13 @@
       busy = false;
       return;
     }
-    moves++;
-    note('— 第 ' + moves + ' 回合 —');
+    moves++; turns--;
+    act = KINDS.map(function () { return 0; });
+    note('— 第 ' + level + ' 關,用掉第 ' + (TURNS - turns) + ' 回合 —');
     await resolve(0);
     hand.forEach(function (h) { if (h.cd > 0) h.cd--; });
-    renderHand(); hud();
-    await runOffers();
+    renderHand();
+    await afterAction();
     busy = false;
   }
   function select(p) {
@@ -655,9 +778,9 @@
     armed = null; select(null); renderHand();
     say('使用「' + h.card.name + ' Lv' + h.lv + '」');
     note('— 卡片:' + h.card.name + ' Lv' + h.lv + ' —');
+    act = KINDS.map(function () { return 0; });
     await h.card.run(picks, h.lv, h.card.vals[h.lv - 1]);
-    hud();
-    await runOffers();
+    await afterAction();
     busy = false;
   }
   // 現在可以出現的(卡片, 等級):已有的卡片只留更高等級
@@ -669,7 +792,7 @@
     });
     return out;
   }
-  function offerOnce() {
+  function offerOnce(title) {
     var po = pool(), W0 = po.reduce(function (s, x) { return s + x.w; }, 0), cnt = [0, 0, 0, 0, 0], picks = [];
     po.forEach(function (x) { cnt[x.lv - 1]++; });
     while (picks.length < 3 && po.length) {
@@ -680,6 +803,7 @@
     }
     if (!picks.length) return Promise.resolve();
     drawn++;
+    document.getElementById('offerTitle').textContent = title || '選一張卡片';
     return new Promise(function (done) {
       offerList.innerHTML = '';
       picks.forEach(function (pk) {
@@ -704,11 +828,6 @@
       offerEl.hidden = false;
     });
   }
-  async function runOffers() {
-    while (pendingOffers > 0) { pendingOffers--; await offerOnce(); }
-    hud();
-  }
-
   /* ---------- 觸控 / 滑鼠 ---------- */
   var down = null;
   function cellAt(ev) {
@@ -747,27 +866,29 @@
       for (var c = 0; c < COLS; c++) { var g = makeGem(0); grid[r].push(g); place(g, r, c); }
     }
     arrange(false);
-    score = 0; moves = 0; coins = 0; bought = 0; drawn = 0; pendingOffers = 0;
+    score = 0; moves = 0; drawn = 0; level = 1; turns = TURNS;
+    levels = makeLevels(); act = KINDS.map(function () { return 0; });
+    reached(1);
     hand = []; forced = null; log = []; armed = null; sel = null; busy = false;
-    renderHand(); hud(); say('');
+    renderHand(); hud(); say('第 1 關:' + levelText(conds()));
   }
   document.getElementById('lnkNew').addEventListener('click', function (ev) {
     ev.preventDefault();
     if (!busy) newGame();
   });
-  document.getElementById('btnBuy').addEventListener('click', async function () {
-    if (busy || coins < cost() || !pool().length) return;
+  document.getElementById('lnkWin').addEventListener('click', async function (ev) {
+    ev.preventDefault();
+    if (busy) return;
     busy = true; disarm();
-    note('— 抽卡:花 ' + cost() + ' 金幣 —');
-    coins -= cost(); bought++; pendingOffers++;
-    await runOffers();
+    note('(測試:直接過關)');
+    await levelClear();
     busy = false;
   });
   document.getElementById('lnkDraw').addEventListener('click', async function (ev) {
     ev.preventDefault();
     if (busy) return;
-    busy = true; pendingOffers++;
-    await runOffers();
+    busy = true; disarm();
+    await offerOnce('測試:抽卡');
     busy = false;
   });
   document.getElementById('lnkDead').addEventListener('click', async function (ev) {
@@ -786,6 +907,8 @@
   });
 
   document.querySelector('.cdN').textContent = COOLDOWN;
+  document.querySelector('.lvN').textContent = LEVELS_N;
+  document.querySelector('.tnN').textContent = TURNS;
   var listEl = document.getElementById('cardList');
   CARDS.forEach(function (card) {
     var li = document.createElement('li'), b = document.createElement('b');
