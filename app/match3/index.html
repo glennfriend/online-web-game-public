@@ -188,7 +188,7 @@
       <li><b>卡片本身不給分</b>:卡片消掉或變色的方塊沒有分數;之後連成的消除照上面的規則算。</li>
       <li><b>變色卡(感染、染色)不會馬上消除</b>:變色後連起來的方塊會留著,等你下一次移動方塊(任意相鄰兩顆交換都可以)才一起消除。</li>
       <li><b>卡片</b>:每過一關可以從三張卡片選一張(全部通關共拿 19 張)。卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。進入新的一關時冷卻會歸零。</li>
-      <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。已經有的卡片只會再出現更高等級的,選了就直接升級。</li>
+      <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。新卡片一定是 Lv1;已經有的卡片再出現時是下一級,選了就升一級。卡片等級越高,越容易抽到它的升級。</li>
       <li>沒有可以走的步時,版面中間會先顯示提示,1 秒後自動重新整理版面。</li>
     </ul>
     <b>卡片一覽(Lv1 / Lv2 / Lv3 / Lv4 / Lv5)</b>
@@ -217,7 +217,9 @@
   var COLS = 6, ROWS = 5;
   var KINDS = ['光', '暗', '火', '水', '木', '心'];
   var COOLDOWN = 5;                         // 主動卡用過後要等幾回合
-  var LEVEL_P = [67, 20, 9, 3, 1];          // 三選一時 Lv1 ~ Lv5 的出現機率(%)
+  // 三選一時每張卡的權重:卡片一定從 Lv1 開始,之後一次只升一級。
+  // 依序是:新卡(拿到 Lv1)、Lv1→2、Lv2→3、Lv3→4、Lv4→5。等級越高的卡,越容易抽到它的升級。
+  var CARD_W = [10, 12, 14, 16, 18];
   var CROSS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   var DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
@@ -560,11 +562,14 @@
     L.push('【卡片】三選一出現過 ' + drawn + ' 次,手上 ' + hand.length + ' 張');
     L.push('【召喚】' + (forced && forced.left > 0 ? '接下來 ' + forced.left + ' 顆固定是「' + KINDS[forced.k] + '」' : '無'));
     L.push('【落下機率】' + fallProbs().map(function (p, k) { return KINDS[k] + ' ' + pct(p); }).join(' '));
-    var po = pool(), W = po.reduce(function (s, x) { return s + x.w; }, 0), cnt = [0, 0, 0, 0, 0];
-    po.forEach(function (x) { cnt[x.lv - 1]++; });
-    L.push('【卡片等級機率】設定值:' + LEVEL_P.map(function (p, i) { return 'Lv' + (i + 1) + ' ' + p + '%'; }).join(' '));
-    L.push('  目前實際:' + (W ? cnt.map(function (n, i) { return 'Lv' + (i + 1) + ' ' + pct(n * LEVEL_P[i] / W) + '(' + n + '種)'; }).join(' ') : '沒有可以出的卡片了'));
-    L.push('  (已有的卡片只會出更高等級,所以實際機率會跟著變)');
+    var po = pool(), W = po.reduce(function (s, x) { return s + x.w; }, 0);
+    L.push('【抽卡權重】新卡 ' + CARD_W[0] + '、Lv1→2 ' + CARD_W[1] + '、Lv2→3 ' + CARD_W[2] + '、Lv3→4 ' + CARD_W[3] + '、Lv4→5 ' + CARD_W[4] +
+      '(卡片一定從 Lv1 開始,一次升一級)');
+    L.push('  下次三選一,每一格抽到各卡的機率(總權重 ' + W + '):');
+    if (!po.length) L.push('  沒有可以出的卡片了');
+    po.forEach(function (x) {
+      L.push('  ' + x.card.name + ' ' + (x.lv === 1 ? '新卡 Lv1' : 'Lv' + (x.lv - 1) + '→' + x.lv) + ':' + pct(x.w / W));
+    });
     L.push('【手牌】' + (hand.length ? '主動卡冷卻 ' + COOLDOWN + ' 回合' : '(沒有)'));
     hand.forEach(function (h) {
       var c = h.card;
@@ -785,18 +790,17 @@
     await afterAction();
     busy = false;
   }
-  // 現在可以出現的(卡片, 等級):已有的卡片只留更高等級
+  // 現在可以出現的卡片:沒有的卡出 Lv1,已有的卡只出下一級,滿級的不再出現
   function pool() {
     var out = [];
     CARDS.forEach(function (card) {
-      var h = owned(card.id);
-      for (var lv = (h ? h.lv : 0) + 1; lv <= 5; lv++) out.push({ card: card, lv: lv, w: LEVEL_P[lv - 1] });
+      var h = owned(card.id), lv = (h ? h.lv : 0) + 1;
+      if (lv <= 5) out.push({ card: card, lv: lv, w: CARD_W[lv - 1] });
     });
     return out;
   }
   function offerOnce(title) {
-    var po = pool(), W0 = po.reduce(function (s, x) { return s + x.w; }, 0), cnt = [0, 0, 0, 0, 0], picks = [];
-    po.forEach(function (x) { cnt[x.lv - 1]++; });
+    var po = pool(), W0 = po.reduce(function (s, x) { return s + x.w; }, 0), picks = [];
     while (picks.length < 3 && po.length) {
       var W = po.reduce(function (s, x) { return s + x.w; }, 0), x = Math.random() * W, pick = po[po.length - 1];
       for (var i = 0; i < po.length; i++) { x -= po[i].w; if (x < 0) { pick = po[i]; break; } }
@@ -815,8 +819,8 @@
         d.textContent = (h ? '升級 Lv' + h.lv + ' → Lv' + pk.lv + ':' : '新卡片:') + card.desc(card.vals[pk.lv - 1]) +
           (card.passive ? '' : '(冷卻 ' + COOLDOWN + ' 回合)');
         g.className = 'dbg';
-        g.textContent = 'Lv' + pk.lv + ' 設定 ' + LEVEL_P[pk.lv - 1] + '%,這次實際 ' + pct(cnt[pk.lv - 1] * pk.w / W0) +
-          '(' + cnt[pk.lv - 1] + ' 種可出);這張 ' + pct(pk.w / W0);
+        g.textContent = (h ? 'Lv' + h.lv + '→' + pk.lv : '新卡') + ' 權重 ' + pk.w + ' / 總權重 ' + W0 +
+          ',每一格抽到這張的機率 ' + pct(pk.w / W0);
         b.appendChild(d); b.appendChild(g);
         b.addEventListener('click', function () {
           offerEl.hidden = true;
