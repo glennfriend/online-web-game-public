@@ -302,7 +302,7 @@
 
   /* ---------- 卡片 ---------- */
   var CARDS = {
-    autopsy:   { name: '驗屍',   desc: '我軍撞上敵棋陣亡時,顯示對方那顆棋是什麼。' },
+    autopsy:   { name: '驗屍',   desc: '我軍和敵棋交手陣亡時(不管誰撞誰),顯示對方那顆棋是什麼,之後一直看得到。' },
     scout:     { name: '偵察',   desc: '開戰時,每個敵人隨機亮出 3 顆棋。' },
     spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令。' },
     sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
@@ -716,7 +716,7 @@
         (res === 'flag' ? '奪下軍旗!' : res === 'bounce' ? '撞上地雷,鐵甲擋住了,退回原位。' :
           res === 'win' ? '攻方勝。' : res === 'lose' ? '攻方敗。' : '同歸於盡。');
       if (ev.armor && res !== 'bounce') text += ' 鐵甲擋下了這一擊。';
-      if (ev.shown) text += ' 驗屍:對方是<b>' + J.NAMES[d.type] + '</b>。';
+      if (ev.shown) text += ' 驗屍:對方是<b>' + J.NAMES[ev.shown.type] + '</b>。';
     }
     ev.commanderDied.forEach(function (s) { if (state.alive[s]) text += ' ' + WHO[s] + '的司令陣亡,軍旗亮出來了。'; });
     ev.eliminated.forEach(function (s) { text += ' <b>' + WHO[s] + '</b>' + (res === 'flag' && d && d.side === s ? '' : '無棋可走,') + '出局。'; });
@@ -761,10 +761,12 @@
     var ev = J.move(state, from, to);
     lastEv = ev;
     learn(ev);
-    // 驗屍:我軍撞上去陣亡(或被鐵甲救回來),看得到對方是什麼
-    if (has('autopsy') && ev.defender && mover.side === 0 && (ev.result === 'lose' || ev.result === 'tie' || ev.result === 'bounce')) {
-      seen[ev.defender.id] = 1;
-      ev.shown = true;
+    // 驗屍:我軍交手陣亡(或被鐵甲救回來),看得到對方是什麼
+    if (has('autopsy') && ev.defender) {
+      var r = ev.result, foe = null;
+      if (mover.side === 0 && (r === 'lose' || r === 'tie' || r === 'bounce')) foe = ev.defender;       // 我撞上去陣亡
+      else if (ev.defender.side === 0 && (r === 'win' || r === 'tie')) foe = mover;                    // 敵人撞過來,我的棋陣亡
+      if (foe) { seen[foe.id] = 1; ev.shown = foe; }
     }
     // 急行軍:這一步走完,還是輪到我
     var again = false;
