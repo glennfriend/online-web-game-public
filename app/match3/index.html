@@ -267,6 +267,9 @@
     { id: 'purify', tag: 'clear', name: '淨化', need: 1, vals: [4, 6, 8, 11, '全部'],
       desc: function (v) { return '點一顆,消除離它最近的 ' + v + ' 顆同色方塊(包含它自己)。'; },
       run: function (p, lv, v) { return blast(nearestSame(p[0], v)); } },
+    { id: 'free', tag: 'clear', name: '任意消', need: 3, vals: [3, 4, 5, 6, 7],
+      desc: function (v) { return '任意點 ' + v + ' 顆同色方塊(不用相連),直接消除。'; },
+      run: function (p) { return blast(p); } },
     { id: 'dye', tag: 'other', name: '染色', need: 2, vals: [3, 5, 7, 10, '全部'], hint2: '再點一顆要變成的顏色',
       desc: function (v) { return '先點一顆、再點另一顆不同色的:離第一顆最近的 ' + v + ' 顆同色方塊變成第二種顏色。'; },
       run: dye },
@@ -720,7 +723,7 @@
     busy = false;
   }
   function select(p) {
-    if (sel && at(sel)) at(sel).el.classList.remove('sel');
+    Array.prototype.forEach.call(boardEl.querySelectorAll('.gem.sel'), function (el) { el.classList.remove('sel'); });
     sel = p;
     if (sel) at(sel).el.classList.add('sel');
   }
@@ -781,14 +784,25 @@
   }
   function cardPick(p) {
     var h = hand[armed.i], card = h.card, v = card.vals[h.lv - 1];
+    var need = card.id === 'free' ? v : card.need;
+    if (card.id === 'free' && !armed.picks.length) {
+      var same = allCells().filter(function (q) { return at(q).k === at(p).k; }).length;
+      if (same < need) { say('版面上「' + KINDS[at(p).k] + '」只有 ' + same + ' 顆,不夠 ' + need + ' 顆,換一種顏色。'); return; }
+    }
     if (armed.picks.length) {
       var first = armed.picks[0];
-      if (first[0] === p[0] && first[1] === p[1]) return;
+      if (armed.picks.some(function (q) { return q[0] === p[0] && q[1] === p[1]; })) return;
+      if (card.id === 'free' && at(first).k !== at(p).k) { say('要點和第一顆同色的。'); return; }
       if (card.id === 'dye' && at(first).k === at(p).k) { say('要點一顆不同顏色的。'); return; }
       if (card.id === 'teleport' && typeof v === 'number' && dist(first, p) > v) { say('太遠了:這張卡最多 ' + v + ' 格,這顆距離 ' + dist(first, p) + ' 格。'); return; }
     }
     armed.picks.push(p);
-    if (armed.picks.length < card.need) { select(p); say(card.name + ':' + card.hint2); return; }
+    if (armed.picks.length < need) {
+      select(p);
+      armed.picks.forEach(function (q) { at(q).el.classList.add('sel'); });
+      say(card.name + ':' + (card.id === 'free' ? '再點 ' + (need - armed.picks.length) + ' 顆同色的' : card.hint2));
+      return;
+    }
     useCard();
   }
   async function useCard() {
