@@ -69,11 +69,11 @@
   .gem.sel i { outline: 3px solid var(--ink); outline-offset: 1px; transform: scale(1.08); }
   .gem.sel { filter: drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 2px var(--ink)); z-index: 2; }
   .gem.pop i { transform: scale(0); opacity: 0; }
-  /* 用卡片瞄準時:框出會受影響的方塊(框的顏色 = 會變成的顏色;消除類是深色框) */
-  .gem.mark { z-index: 2; }
-  .gem.mark::before {
-    content: ""; position: absolute; inset: 1px; border-radius: 9px; pointer-events: none;
-    border: 4px solid var(--aim, var(--ink)); box-shadow: 0 0 0 1px rgba(255,255,255,.7), inset 0 0 0 1px rgba(255,255,255,.7);
+  /* 用卡片瞄準時:把會受影響的範圍框成一整塊(框的顏色 = 會變成的顏色;消除類是深色框) */
+  .aimbox {
+    position: absolute; width: calc(100% / 6); height: 20%; z-index: 3; pointer-events: none;
+    border: 0 solid var(--aim, var(--ink)); background: color-mix(in srgb, var(--aim, var(--ink)) 16%, transparent);
+    filter: drop-shadow(0 0 1px rgba(255,255,255,.95));
   }
   .gem.flash i { transform: scale(1.18); }
   .k0 { background: #e9b824; }  /* 光 */
@@ -789,16 +789,25 @@
     return { cells: picks.concat([p]), k: null };          // 任意消、交換:已經點的 + 現在指的
   }
   function clearAim() {
-    Array.prototype.forEach.call(boardEl.querySelectorAll('.gem.mark'), function (el) { el.classList.remove('mark'); el.style.removeProperty('--aim'); });
+    Array.prototype.forEach.call(boardEl.querySelectorAll('.aimbox'), function (el) { el.remove(); });
   }
+  // 相鄰的格子連成一整塊:每一格只畫「隔壁不在範圍內」的那幾邊
   function showAim(p) {
     clearAim();
     if (!armed || busy || !p) return;
-    var a = aimAt(p);
+    var a = aimAt(p), inSet = {}, W = 4, R = 10;
+    a.cells.forEach(function (q) { inSet[q[0] + ',' + q[1]] = true; });
+    function out(r, c) { return !inSet[r + ',' + c]; }
     a.cells.forEach(function (q) {
-      var el = at(q).el;
-      el.classList.add('mark');
+      var r = q[0], c = q[1], el = document.createElement('div');
+      var t = out(r - 1, c), b = out(r + 1, c), l = out(r, c - 1), rt = out(r, c + 1);
+      el.className = 'aimbox';
+      el.style.left = (c / COLS * 100) + '%';
+      el.style.top = (r / ROWS * 100) + '%';
+      el.style.borderWidth = (t ? W : 0) + 'px ' + (rt ? W : 0) + 'px ' + (b ? W : 0) + 'px ' + (l ? W : 0) + 'px';
+      el.style.borderRadius = (t && l ? R : 0) + 'px ' + (t && rt ? R : 0) + 'px ' + (b && rt ? R : 0) + 'px ' + (b && l ? R : 0) + 'px';
       if (a.k !== null) el.style.setProperty('--aim', KIND_COLOR[a.k]);
+      boardEl.appendChild(el);
     });
   }
   function cardClick(i) {
