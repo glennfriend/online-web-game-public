@@ -107,6 +107,8 @@
   #hand .card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
   #hand .card:disabled { cursor: default; }
   #hand .card.cooling { opacity: .5; }
+  #hand .card.off { opacity: .5; border-style: dashed; }
+  #hand .card.off strong { text-decoration: line-through; }
   .card .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 8px; margin-right: 6px; color: #fff; }
   .card .lv { font-size: 12px; font-weight: 700; margin-left: 5px; color: var(--accent); }
   #hand .card[aria-pressed="true"] .lv { color: #fff; }
@@ -187,7 +189,7 @@
       <li><b>連鎖</b>:落下後又消除,第 2 波 ×2、第 3 波 ×3,依此類推。</li>
       <li><b>卡片本身不給分</b>:卡片消掉或變色的方塊沒有分數;之後連成的消除照上面的規則算。</li>
       <li><b>變色卡(感染、染色)不會馬上消除</b>:變色後連起來的方塊會留著,等你下一次移動方塊(任意相鄰兩顆交換都可以)才一起消除。</li>
-      <li><b>卡片</b>:每過一關可以從三張卡片選一張(全部通關共拿 19 張)。卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡一直有效。進入新的一關時冷卻會歸零。</li>
+      <li><b>卡片</b>:每過一關可以從三張卡片選一張(全部通關共拿 19 張)。卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡拿到就啟用,點一下可以關閉、再點一下重新啟用(不算回合)。進入新的一關時冷卻會歸零。</li>
       <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。新卡片一定是 Lv1;已經有的卡片再出現時是下一級,選了就升一級。卡片等級越高,越容易抽到它的升級。</li>
       <li>沒有可以走的步時,版面中間會先顯示提示,1 秒後自動重新整理版面。</li>
     </ul>
@@ -355,7 +357,7 @@
   // 只有一張眷顧卡時剛好是 16.7% + 加成。扣到變負數的當 0,最後再換算成合計 100%。
   function fallProbs() {
     var n = KINDS.length;
-    var bonus = KINDS.map(function (_, k) { var h = owned('favor' + k); return h ? h.card.vals[h.lv - 1] / 100 : 0; });
+    var bonus = KINDS.map(function (_, k) { var h = owned('favor' + k); return h && !h.off ? h.card.vals[h.lv - 1] / 100 : 0; });
     var total = bonus.reduce(function (a, b) { return a + b; }, 0);
     var raw = bonus.map(function (b) { return Math.max(0, 1 / n + b - (total - b) / (n - 1)); });
     var sum = raw.reduce(function (a, b) { return a + b; }, 0);
@@ -573,7 +575,7 @@
     L.push('【手牌】' + (hand.length ? '主動卡冷卻 ' + COOLDOWN + ' 回合' : '(沒有)'));
     hand.forEach(function (h) {
       var c = h.card;
-      L.push('  ' + c.name + ' Lv' + h.lv + ' | ' + (c.passive ? '被動' : h.cd > 0 ? '冷卻中,還要 ' + h.cd + ' 回合' : '可以用'));
+      L.push('  ' + c.name + ' Lv' + h.lv + ' | ' + (c.passive ? (h.off ? '被動,已關閉(沒有效果)' : '被動,啟用中') : h.cd > 0 ? '冷卻中,還要 ' + h.cd + ' 回合' : '可以用'));
       L.push('    現在:' + c.desc(c.vals[h.lv - 1]));
       L.push('    ' + (h.lv < 5 ? '下一級 Lv' + (h.lv + 1) + ':' + c.desc(c.vals[h.lv]) : '已經是最高級'));
     });
@@ -744,8 +746,11 @@
     hand.forEach(function (h, i) {
       var b = cardButton(h.card, h.lv);
       b.title = h.card.desc(h.card.vals[h.lv - 1]);
-      if (h.card.passive) b.disabled = true;
-      else if (h.cd > 0) {
+      if (h.card.passive) {
+        // 被動卡:點一下關閉 / 再點一下啟用
+        var st = document.createElement('span'); st.className = 'cd'; st.textContent = h.off ? '已關閉' : '啟用中'; b.appendChild(st);
+        if (h.off) b.classList.add('off');
+      } else if (h.cd > 0) {
         b.disabled = true; b.classList.add('cooling');
         var c = document.createElement('span'); c.className = 'cd'; c.textContent = '冷卻 ' + h.cd; b.appendChild(c);
       }
@@ -758,7 +763,15 @@
   function disarm() { armed = null; select(null); renderHand(); }
   function cardClick(i) {
     var h = hand[i];
-    if (busy || h.card.passive || h.cd > 0) return;
+    if (busy) return;
+    if (h.card.passive) {
+      h.off = !h.off;
+      note((h.off ? '關閉' : '啟用') + '被動:' + h.card.name + ' Lv' + h.lv);
+      say('「' + h.card.name + '」' + (h.off ? '已關閉,落下機率恢復原狀。' : '已啟用。') + '(再點一下可以' + (h.off ? '啟用' : '關閉') + ')');
+      disarm(); hud();
+      return;
+    }
+    if (h.cd > 0) return;
     if (armed && armed.i === i) { disarm(); say(''); return; }
     select(null);
     armed = { i: i, picks: [] };
