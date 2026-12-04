@@ -287,7 +287,7 @@
   ];
   // 被動卡:某一色落下的機率增加
   KINDS.forEach(function (name, k) {
-    CARDS.push({ id: 'favor' + k, tag: 'passive', name: name + '之眷顧', passive: true, kind: k, vals: [2, 5, 10, 20, 30],
+    CARDS.push({ id: 'favor' + k, tag: 'passive', name: name + '之眷顧', passive: true, kind: k, vals: [8, 15, 22, 30, 40],
       desc: function (v) { return '被動:落下的新方塊是「' + name + '」的機率 +' + v + '%。'; } });
   });
   var TAGS = { infect: '感染', clear: '消除', other: '特殊', passive: '被動' };
@@ -305,24 +305,24 @@
   var LEVEL_DEFS = [
     [['count', null, 60]],
     [['count', 'A', 12]],
-    [['count', 'A', 14]],
+    [['count', 'A', 15]],
     [['line', 'A', 1]],
-    [['count', null, 75]],
-    [['count', 'A', 16]],
-    [['single', 'A', 5]],
-    [['count', 'A', 12], ['count', 'B', 12]],
     [['count', null, 90]],
-    [['count', 'A', 20], ['max', 'B', 20]],
+    [['count', 'A', 20]],
     [['single', 'A', 6]],
-    [['count', 'A', 24]],
-    [['count', null, 110]],
-    [['count', 'A', 20], ['max', 'B', 15]],
+    [['count', 'A', 16], ['count', 'B', 16]],
+    [['count', null, 120]],
+    [['count', 'A', 25], ['max', 'B', 18]],
     [['single', 'A', 8]],
-    [['count', 'A', 18], ['count', 'B', 18]],
-    [['count', 'A', 30]],
-    [['count', 'A', 25], ['max', 'B', 12]],
-    [['single', 'A', 10]],
-    [['count', 'A', 30], ['max', 'B', 10]]
+    [['count', 'A', 35]],
+    [['count', null, 150]],
+    [['count', 'A', 30], ['max', 'B', 15]],
+    [['single', 'A', 11]],
+    [['count', 'A', 28], ['count', 'B', 28]],
+    [['count', 'A', 50]],
+    [['count', 'A', 40], ['max', 'B', 12]],
+    [['single', 'A', 14], ['line', 'A', 2]],
+    [['count', 'A', 50], ['max', 'B', 10], ['single', 'A', 12]]
   ];
   var grid, score, bestLevel = 0, moves, level, turns, levels, act, drawn, forced, log;
   var hand;                                     // [{ card, lv, cd }]
