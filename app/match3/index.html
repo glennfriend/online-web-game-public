@@ -273,7 +273,7 @@
       desc: function (v) { return '點一顆,消除離它最近的 ' + v + ' 顆同色方塊(包含它自己)。'; },
       run: function (p, lv, v) { return blast(nearestSame(p[0], v)); } },
     { id: 'free', tag: 'clear', name: '任意消', need: 3, vals: [3, 4, 5, 6, 7],
-      desc: function (v) { return '任意點 ' + v + ' 顆同色方塊(不用相連),直接消除。'; },
+      desc: function (v) { return '任意點 ' + v + ' 顆同色方塊(不用相連),直接消除。版面上不夠的話,全部點完也可以。'; },
       run: function (p) { return blast(p); } },
     { id: 'dye', tag: 'other', name: '染色', need: 2, vals: [3, 5, 7, 10, '全部'], hint2: '再點一顆「要變成的顏色」',
       desc: function (v) { return '把 ' + v + ' 顆同色方塊換成另一種顏色。先點「要換掉的顏色」,再點「要變成的顏色」。(從你點的那顆開始,由近到遠換)'; },
@@ -831,10 +831,12 @@
   }
   function cardPick(p) {
     var h = hand[armed.i], card = h.card, v = card.vals[h.lv - 1];
-    var need = card.id === 'free' ? v : card.need;
-    if (card.id === 'free' && !armed.picks.length) {
-      var same = allCells().filter(function (q) { return at(q).k === at(p).k; }).length;
-      if (same < need) { say('版面上「' + KINDS[at(p).k] + '」只有 ' + same + ' 顆,不夠 ' + need + ' 顆,換一種顏色。'); return; }
+    var need = card.need;
+    if (card.id === 'free') {
+      // 版面上這個顏色不夠 v 顆時,有幾顆就點幾顆,全部點完一樣可以消
+      var first0 = armed.picks.length ? armed.picks[0] : p;
+      var same = allCells().filter(function (q) { return at(q).k === at(first0).k; }).length;
+      need = Math.min(v, same);
     }
     if (armed.picks.length) {
       var first = armed.picks[0];
