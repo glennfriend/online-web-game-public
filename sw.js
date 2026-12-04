@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSION = 'games-v51';
+var VERSION = 'games-v52';
 
 var FILES = [
   'index.html',
