@@ -69,6 +69,12 @@
   .gem.sel i { outline: 3px solid var(--ink); outline-offset: 1px; transform: scale(1.08); }
   .gem.sel { filter: drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 2px var(--ink)); z-index: 2; }
   .gem.pop i { transform: scale(0); opacity: 0; }
+  /* 用卡片瞄準時:框出會受影響的方塊(框的顏色 = 會變成的顏色;消除類是深色框) */
+  .gem.mark { z-index: 2; }
+  .gem.mark::before {
+    content: ""; position: absolute; inset: 1px; border-radius: 9px; pointer-events: none;
+    border: 4px solid var(--aim, var(--ink)); box-shadow: 0 0 0 1px rgba(255,255,255,.7), inset 0 0 0 1px rgba(255,255,255,.7);
+  }
   .gem.flash i { transform: scale(1.18); }
   .k0 { background: #e9b824; }  /* 光 */
   .k1 { background: #7448c2; }  /* 暗 */
@@ -191,6 +197,7 @@
       <li><b>感染、染色、交換卡不會馬上消除</b>:用完後連起來的方塊會留著,等你下一次移動方塊(任意相鄰兩顆交換都可以)才一起消除。</li>
       <li><b>卡片</b>:每過一關可以從三張卡片選一張(全部通關共拿 19 張)。卡片是永久的:主動卡用過之後要等 <span class="cdN"></span> 回合才能再用(使用卡片不算回合);被動卡拿到就啟用,點一下可以關閉、再點一下重新啟用(不算回合)。進入新的一關時冷卻會歸零。</li>
       <li><b>等級</b>:每張卡有 Lv1 ~ Lv5。新卡片一定是 Lv1;已經有的卡片再出現時是下一級,選了就升一級。卡片等級越高,越容易抽到它的升級。</li>
+      <li><b>用卡片時會先框出範圍</b>:點了卡片後,滑鼠移到版面上(手機是按住版面滑動),會框出會受影響的方塊;框的顏色就是它們會變成的顏色,消除類是深色框。放開才發動,滑到版面外放開就不會發動。</li>
       <li>沒有可以走的步時,版面中間會先顯示提示,1 秒後自動重新整理版面。</li>
     </ul>
     <b>卡片一覽(Lv1 / Lv2 / Lv3 / Lv4 / Lv5)</b>
@@ -218,6 +225,7 @@
   'use strict';
   var COLS = 6, ROWS = 5;
   var KINDS = ['光', '暗', '火', '水', '木', '心'];
+  var KIND_COLOR = ['#e9b824', '#7448c2', '#de4a35', '#3489dc', '#3a9d55', '#e86fa4'];
   var COOLDOWN = 5;                         // 主動卡用過後要等幾回合
   // 三選一時每張卡的權重:卡片一定從 Lv1 開始,之後一次只升一級。
   // 依序是:新卡(拿到 Lv1)、Lv1→2、Lv2→3、Lv3→4、Lv4→5。等級越高的卡,越容易抽到它的升級。
@@ -763,8 +771,36 @@
       handEl.appendChild(b);
     });
     document.body.classList.toggle('aim', !!armed);
+    if (!armed) clearAim();
   }
   function disarm() { armed = null; select(null); renderHand(); }
+  // 瞄準預覽:現在這張卡如果點在 p,會影響哪些方塊、會變成什麼顏色(k = null 表示不是變色)
+  function aimAt(p) {
+    var h = hand[armed.i], id = h.card.id, lv = h.lv, v = h.card.vals[lv - 1], picks = armed.picks, k = at(p).k;
+    if (id === 'infect+') return { cells: around(p, arms(CROSS, lv)), k: k };
+    if (id === 'infectx') return { cells: around(p, arms(DIAG, lv)), k: k };
+    if (id === 'infecto') return { cells: around(p, square(lv)), k: k };
+    if (id === 'clear+') return { cells: around(p, arms(CROSS, lv)), k: null };
+    if (id === 'clearx') return { cells: around(p, arms(DIAG, lv)), k: null };
+    if (id === 'clearo') return { cells: around(p, square(lv)), k: null };
+    if (id === 'purify') return { cells: nearestSame(p, v), k: null };
+    if (id === 'summon') return { cells: [p], k: k };
+    if (id === 'dye') return picks.length ? { cells: nearestSame(picks[0], v), k: k === at(picks[0]).k ? null : k } : { cells: nearestSame(p, v), k: null };
+    return { cells: picks.concat([p]), k: null };          // 任意消、交換:已經點的 + 現在指的
+  }
+  function clearAim() {
+    Array.prototype.forEach.call(boardEl.querySelectorAll('.gem.mark'), function (el) { el.classList.remove('mark'); el.style.removeProperty('--aim'); });
+  }
+  function showAim(p) {
+    clearAim();
+    if (!armed || busy || !p) return;
+    var a = aimAt(p);
+    a.cells.forEach(function (q) {
+      var el = at(q).el;
+      el.classList.add('mark');
+      if (a.k !== null) el.style.setProperty('--aim', KIND_COLOR[a.k]);
+    });
+  }
   function cardClick(i) {
     var h = hand[i];
     if (busy) return;
@@ -873,9 +909,11 @@
     if (busy) return;
     var p = cellAt(ev);
     if (p) down = { p: p, x: ev.clientX, y: ev.clientY };
+    if (armed) showAim(p);
   });
   boardEl.addEventListener('pointermove', function (ev) {
-    if (!down || busy || armed) return;
+    if (armed) { if (!busy) showAim(cellAt(ev)); return; }   // 瞄準中:滑鼠移動 / 手指按住滑動,框出範圍
+    if (!down || busy) return;
     var dx = ev.clientX - down.x, dy = ev.clientY - down.y, need = boardEl.clientWidth / COLS * 0.35;
     if (Math.abs(dx) < need && Math.abs(dy) < need) return;
     var q = Math.abs(dx) > Math.abs(dy) ? [down.p[0], down.p[1] + (dx > 0 ? 1 : -1)] : [down.p[0] + (dy > 0 ? 1 : -1), down.p[1]];
@@ -887,9 +925,15 @@
     if (!down) return;
     var p = down.p, q = cellAt(ev);
     down = null;
+    if (armed) {                                // 瞄準中:在哪一顆放開就發動在哪一顆;滑到版面外放開 = 這次不點
+      clearAim();
+      if (!busy && q) { tap(q); if (armed && ev.pointerType === 'mouse') showAim(q); }
+      return;
+    }
     if (!busy && q && q[0] === p[0] && q[1] === p[1]) tap(p);
   });
-  boardEl.addEventListener('pointercancel', function () { down = null; });
+  boardEl.addEventListener('pointercancel', function () { down = null; clearAim(); });
+  boardEl.addEventListener('pointerleave', function () { clearAim(); });
 
   /* ---------- 開局 ---------- */
   function newGame() {
