@@ -110,6 +110,7 @@
     font: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
   }
   #hand .card { padding: 8px 10px; font-size: 14px; min-height: 40px; }
+  #hand .brk { flex-basis: 100%; height: 0; border-top: 1px dashed var(--border); margin: 2px 0; }
   #hand .card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
   #hand .card:disabled { cursor: default; }
   #hand .card.cooling { opacity: .5; }
@@ -239,18 +240,14 @@
     dirs.forEach(function (d) { for (var i = 1; i <= len; i++) out.push([d[0] * i, d[1] * i]); });
     return out;
   }
-  // 方型:Lv1 一圈 8 顆,之後往外長:12、20、24、28 顆
+  // 方型:Lv1 ~ Lv5 是 2×2、2×3、3×3、3×4、4×4(直 × 橫),顆數和十字差不多,但是擠在一起
+  var SQUARE = [[0, 1, 0, 1], [0, 1, -1, 1], [-1, 1, -1, 1], [-1, 1, -1, 2], [-1, 2, -1, 2]];   // [上, 下, 左, 右] 相對於點的那顆
+  var SQUARE_NAME = ['2×2', '2×3', '3×3', '3×4', '4×4'];
   function square(lv) {
-    var out = [];
-    for (var dr = -3; dr <= 3; dr++) for (var dc = -3; dc <= 3; dc++) {
-      if (!dr && !dc) continue;
-      var m = Math.max(Math.abs(dr), Math.abs(dc)), s = Math.abs(dr) + Math.abs(dc);
-      var ok = lv === 1 ? m <= 1 : lv === 2 ? (m <= 1 || s <= 2) : lv === 3 ? (m <= 2 && s <= 3) : lv === 4 ? m <= 2 : (m <= 2 || s <= 3);
-      if (ok) out.push([dr, dc]);
-    }
+    var b = SQUARE[lv - 1], out = [];
+    for (var dr = b[0]; dr <= b[1]; dr++) for (var dc = b[2]; dc <= b[3]; dc++) if (dr || dc) out.push([dr, dc]);
     return out;
   }
-
   // need:要在版面上點幾顆(0 = 點卡片就直接發動)
   // vals:Lv1 ~ Lv5 的數值;desc(v):把數值代進說明;run(點的格子, 等級, 數值)
   var CARDS = [
@@ -260,8 +257,8 @@
     { id: 'infectx', tag: 'infect', name: '感染‧X 字', need: 1, vals: [1, 2, 3, 4, 5],
       desc: function (v) { return '點一顆,四個斜角方向各 ' + v + ' 格變成和它同色。'; },
       run: function (p, lv) { return infect(p[0], arms(DIAG, lv)); } },
-    { id: 'infecto', tag: 'infect', name: '感染‧方型', need: 1, vals: [8, 12, 20, 24, 28],
-      desc: function (v) { return '點一顆,周圍 ' + v + ' 顆變成和它同色。'; },
+    { id: 'infecto', tag: 'infect', name: '感染‧方型', need: 1, vals: SQUARE_NAME,
+      desc: function (v) { return '點一顆,' + v + ' 的方塊範圍(直 × 橫)都變成和它同色。'; },
       run: function (p, lv) { return infect(p[0], square(lv)); } },
     { id: 'clear+', tag: 'clear', name: '消除‧十字', need: 1, vals: [1, 2, 3, 4, 5],
       desc: function (v) { return '點一顆,消除它和上下左右各 ' + v + ' 格。'; },
@@ -269,8 +266,8 @@
     { id: 'clearx', tag: 'clear', name: '消除‧X 字', need: 1, vals: [1, 2, 3, 4, 5],
       desc: function (v) { return '點一顆,消除它和四個斜角方向各 ' + v + ' 格。'; },
       run: function (p, lv) { return blast(around(p[0], arms(DIAG, lv))); } },
-    { id: 'clearo', tag: 'clear', name: '消除‧方型', need: 1, vals: [9, 13, 21, 25, 29],
-      desc: function (v) { return '點一顆,消除以它為中心的 ' + v + ' 顆。'; },
+    { id: 'clearo', tag: 'clear', name: '消除‧方型', need: 1, vals: SQUARE_NAME,
+      desc: function (v) { return '點一顆,消除 ' + v + ' 的方塊範圍(直 × 橫)。'; },
       run: function (p, lv) { return blast(around(p[0], square(lv))); } },
     { id: 'purify', tag: 'clear', name: '淨化', need: 1, vals: [4, 6, 8, 11, '全部'],
       desc: function (v) { return '點一顆,消除離它最近的 ' + v + ' 顆同色方塊(包含它自己)。'; },
@@ -755,6 +752,7 @@
   }
   function renderHand() {
     handEl.innerHTML = '';
+    var actives = [], passives = [];            // 主動卡排上面,被動卡排下面
     hand.forEach(function (h, i) {
       var b = cardButton(h.card, h.lv);
       b.title = h.card.desc(h.card.vals[h.lv - 1]);
@@ -768,8 +766,11 @@
       }
       b.setAttribute('aria-pressed', String(!!armed && armed.i === i));
       b.addEventListener('click', function () { cardClick(i); });
-      handEl.appendChild(b);
+      (h.card.passive ? passives : actives).push(b);
     });
+    actives.forEach(function (b) { handEl.appendChild(b); });
+    if (actives.length && passives.length) { var brk = document.createElement('div'); brk.className = 'brk'; handEl.appendChild(brk); }
+    passives.forEach(function (b) { handEl.appendChild(b); });
     document.body.classList.toggle('aim', !!armed);
     if (!armed) clearAim();
   }
