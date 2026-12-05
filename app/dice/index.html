@@ -139,7 +139,7 @@
       <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和,雙方的骰子會一對一對停下來(點一下視窗可以跳過動畫)。電腦互打不跳視窗。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
       <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
       <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
-      <li>上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
+      <li>你永遠第一個出手,電腦之間的順序隨機。上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
       <li>按「新遊戲」可以重選人數(2 ~ 6 人)再開一局。</li>
     </ul>
   </details>
@@ -290,8 +290,9 @@ function newGame() {
     }
   }
   var order = [], stock = [];
-  for (p = 0; p < n; p++) { order.push(p); stock.push(0); }
-  S = { n: n, cellArea: map.cellArea, areas: map.areas, order: shuffle(order), turn: 0, stock: stock,
+  for (p = 0; p < n; p++) { if (p) order.push(p); stock.push(0); }
+  order = [0].concat(shuffle(order));      // 你永遠第一個出手,電腦之間的順序隨機
+  S = { n: n, cellArea: map.cellArea, areas: map.areas, order: order, turn: 0, stock: stock,
         last: null, note: '', over: false, winner: -1 };
   sel = -1;
   showGame();
