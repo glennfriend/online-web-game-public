@@ -101,6 +101,9 @@
     background: var(--accent); color: #fff; font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation;
   }
   #btnEnd:active { transform: scale(0.98); }
+  /* 輪到你的時候按鈕跳一下 */
+  #btnEnd.nudge { animation: nudge 0.5s ease-out; }
+  @keyframes nudge { 0% { transform: scale(1); } 30% { transform: scale(1.06); } 60% { transform: scale(0.98); } 100% { transform: scale(1); } }
   #btnEnd:disabled { background: var(--panel); color: var(--muted); border-color: var(--border); cursor: default; }
 
   details { margin-top: 12px; font-size: 14px; color: var(--muted); }
@@ -375,6 +378,13 @@ function closePop() {
   clearInterval(fxT); fxT = null; fx = null;
 }
 
+function nudge() {
+  var btn = document.getElementById('btnEnd');
+  btn.classList.remove('nudge');
+  void btn.offsetWidth;                 // 重新觸發動畫
+  btn.classList.add('nudge');
+}
+
 function flash(id, win) {
   var n = 0;
   clearInterval(fxT);
@@ -461,7 +471,7 @@ function endTurn() {
     add[id] = (add[id] || 0) + 1; plan.push(id); S.stock[p]--;
   }
   if (S.stock[p] > MAXSTOCK) S.stock[p] = MAXSTOCK;
-  S.note = NAMES[p] + ' 補了 ' + g + ' 顆骰子';
+  S.note = '';
   S.last = null; sel = -1;
   busy = true; gain = {}; gainLeft = plan.length;
   render();
@@ -470,6 +480,7 @@ function endTurn() {
     gain = null; busy = false;
     do { S.turn = (S.turn + 1) % S.order.length; } while (!alive(cur()));
     save(); render(); kick();
+    if (cur() === 0 && p !== 0) nudge();
   }
   function step() {
     if (!plan.length) { timer = setTimeout(finish, 550); return; }      // 放完後停一下,看清楚補在哪裡
@@ -653,11 +664,7 @@ function render() {
 
   var status = document.getElementById('status'), text;
   if (S.over) text = S.winner === 0 ? '你占領了全部區域,獲勝!' : '你被消滅了。按「新遊戲」再來一局。';
-  else if (gain) text = S.note + '…';
-  else if (busy) text = NAMES[S.last.a] + ' 進攻 ' + NAMES[S.last.d] + '…';
-  else if (cur() !== 0) text = (S.note ? S.note + '。' : '') + NAMES[cur()] + ' 行動中…';
-  else if (sel >= 0) text = '點相鄰的敵方區域進攻(亮著的區域)';
-  else text = (S.note ? S.note + '。' : '') + '輪到你:點自己至少有 2 顆骰子的區域';
+  else text = S.note || '';      // 平常是空的,只有點了不能進攻的區域時才提示
   status.textContent = text;
   if (gain && !S.over) {
     var sup = el('div', 'supply'), who = el('span', 'who', NAMES[cur()] + ' 補'), tray = el('span', 'tray');
@@ -711,6 +718,7 @@ function hit(e) {
 
 board.addEventListener('click', function (e) {
   if (busy || S.over || cur() !== 0) return;
+  S.note = '';
   var id = hit(e);
   if (id < 0) sel = -1;
   else if (S.areas[id].owner === 0) {
