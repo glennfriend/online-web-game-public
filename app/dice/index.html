@@ -593,6 +593,8 @@ function layout() {
   offY = pad - minY;
   board.width = W;
   board.height = Math.ceil(maxY - minY + pad * 2);
+  // 畫布換大小後,等瀏覽器排好版再補畫兩次,免得第一次畫壞了就一直留在畫面上
+  if (window.requestAnimationFrame) requestAnimationFrame(function () { if (S) draw(); requestAnimationFrame(function () { if (S) draw(); }); });
 }
 
 function corner(i, k) {
@@ -639,7 +641,14 @@ function draw() {
     // 變暗用混色而不是半透明,不然六角格之間會露出接縫
     ctx.fillStyle = ctx.strokeStyle = bright && !bright[id] ? faded(COLORS[a.owner]) : COLORS[a.owner];
     ctx.lineWidth = 2;
-    a.cells.forEach(function (c) { hexPath(c); ctx.fill(); ctx.stroke(); });
+    // 一區只畫一次(整區的六角格放進同一條路徑)。一格一格各畫一次的話,
+    // 有些手機瀏覽器在畫布剛換大小時會漏掉底色、把線畫歪
+    ctx.beginPath();
+    a.cells.forEach(function (c) {
+      for (var k = 0; k < 6; k++) { var q = corner(c, k); if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+      ctx.closePath();
+    });
+    ctx.fill(); ctx.stroke();
   });
   ctx.globalAlpha = 1;
   if (fx && fx.on && S.areas[fx.id]) {
