@@ -77,9 +77,8 @@
   #pop .who { flex: none; width: 34px; text-align: center; color: #fff; border-radius: 6px; font-size: 14px; line-height: 26px; }
   #pop .dice { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
   #pop .sum { flex: none; width: 44px; text-align: right; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  #pop .side.lost { opacity: 0.4; }
+  #pop .side.lost { opacity: 0.35; }
   #pop .side.won .sum { transform: scale(1.2); transition: transform 0.15s; }
-  #pop .verdict { min-height: 28px; margin-top: 4px; text-align: center; font-size: 19px; font-weight: 700; letter-spacing: 2px; }
   .die {
     width: 28px; height: 28px; padding: 3px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
     background: #fffdf8; border: 2px solid #15171c; border-radius: 6px;
@@ -142,7 +141,7 @@
     <ul>
       <li>地圖分成很多區域,每區有 1 ~ 8 顆骰子。你是藍色,目標是占領全部區域。</li>
       <li>輪到你時:先點自己的一區(至少要 2 顆骰子),再點相鄰的敵方區域就會進攻。一回合可以進攻任意多次。</li>
-      <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和,雙方的骰子會一對一對停下來(點一下視窗可以跳過動畫)。電腦互打不跳視窗。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
+      <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和,雙方的骰子會一對一對停下來,贏的那一排會亮起來(點一下視窗可以跳過動畫)。電腦互打不跳視窗。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
       <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
       <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。地圖下方會先排出這次要補的骰子,再一顆一顆發到地圖上,用黃色標出來。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
       <li>你永遠第一個出手,電腦之間的順序隨機。上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
@@ -169,6 +168,7 @@ var busy = false;      // 擲骰視窗還開著,先不能操作
 var popT = null, popIv = null, popSkip = null;
 var gain = null;       // 補骰子動畫中:各區這次新補了幾顆(畫成黃色)
 var gainLeft = 0;      // 還沒發出去的顆數
+var fx = null, fxT = null;   // 戰鬥結果在地圖上閃兩下:攻下的區閃白,進攻失敗的區閃黑
 var coin = {};
 var wantN = +localStorage.getItem(KEY_N) || 4;
 var offX = 0, offY = 0;
@@ -355,7 +355,9 @@ function attack(f, t) {
     else if (S.areas.every(function (a) { return a.owner === me; })) { S.over = true; S.winner = me; }
     if (S.over) sel = -1;
     busy = false;
-    save(); render(); kick();
+    save(); render();
+    flash(win ? t : f, win);
+    kick();
   }
   // 電腦互打不跳視窗,直接在地圖上看結果;和你有關的戰鬥才擲骰給你看
   if (L.a !== 0 && L.d !== 0) { apply(); return; }
@@ -370,6 +372,20 @@ function closePop() {
   clearTimeout(popT); clearInterval(popIv); popT = popIv = popSkip = null;
   document.getElementById('pop').hidden = true;
   busy = false; gain = null;
+  clearInterval(fxT); fxT = null; fx = null;
+}
+
+function flash(id, win) {
+  var n = 0;
+  clearInterval(fxT);
+  fx = { id: id, win: win, on: true };
+  draw();
+  fxT = setInterval(function () {
+    n++;
+    if (n >= 5) { clearInterval(fxT); fxT = null; fx = null; }
+    else fx.on = n % 2 === 0;
+    draw();
+  }, 110);
 }
 
 function popRow(p, n) {
@@ -388,11 +404,11 @@ function popRow(p, n) {
 /* 骰子全部先搖,然後雙方的第 1 顆一起停、再第 2 顆一起停…,總和跟著往上加 */
 function showBattle(L, done) {
   var pop = document.getElementById('pop');
-  var rowA = popRow(L.a, L.ra.length), rowD = popRow(L.d, L.rd.length), verdict = el('div', 'verdict', '');
+  var rowA = popRow(L.a, L.ra.length), rowD = popRow(L.d, L.rd.length);
   var firstMs = 600, stepMs = 420, holdMs = 1200;
   var shown = 0, rounds = Math.max(L.ra.length, L.rd.length), sa = 0, sd = 0;
   pop.textContent = '';
-  pop.appendChild(rowA); pop.appendChild(rowD); pop.appendChild(verdict);
+  pop.appendChild(rowA); pop.appendChild(rowD);
   pop.className = ''; pop.hidden = false;
   var dice = pop.querySelectorAll('.die'), dA = rowA.querySelectorAll('.die'), dD = rowD.querySelectorAll('.die');
   for (var i = 0; i < dice.length; i++) dice[i].classList.add('roll');
@@ -412,8 +428,7 @@ function showBattle(L, done) {
     clearInterval(popIv); popIv = null;
     rowA.classList.add(L.win ? 'won' : 'lost');
     rowD.classList.add(L.win ? 'lost' : 'won');
-    verdict.textContent = L.win ? NAMES[L.a] + ' 進攻成功' : NAMES[L.d] + ' 守住了';
-    verdict.style.color = COLORS[L.win ? L.a : L.d];
+    (L.win ? rowA : rowD).style.background = COLORS[L.win ? L.a : L.d] + '40';      // 贏的那一排鋪上贏家的顏色
     popSkip = finish;
     popT = setTimeout(finish, holdMs);
   }
@@ -571,6 +586,17 @@ function draw() {
     a.cells.forEach(function (c) { hexPath(c); ctx.fill(); ctx.stroke(); });
   });
   ctx.globalAlpha = 1;
+  if (fx && fx.on && S.areas[fx.id]) {
+    ctx.globalAlpha = fx.win ? 0.7 : 0.55;
+    ctx.fillStyle = fx.win ? '#ffffff' : '#000000';
+    ctx.beginPath();
+    S.areas[fx.id].cells.forEach(function (c) {
+      for (var k = 0; k < 6; k++) { var q = corner(c, k); if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+      ctx.closePath();
+    });
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   S.areas.forEach(function (a, id) { outline(id, '#15171c', 7); });
   if (S.last) { outline(S.last.f, '#ffffff', 5); outline(S.last.t, '#ffffff', 5); }
   if (sel >= 0) outline(sel, '#ffffff', 9);
