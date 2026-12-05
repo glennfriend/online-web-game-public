@@ -691,25 +691,22 @@ function shadow(x, y, rx) {
   ctx.beginPath(); ctx.ellipse(x, y, rx, 7, 0, 0, Math.PI * 2); ctx.fill();
 }
 
-/* 方塊:從斜上方看,一顆疊一顆(一疊最多 5 顆,第 6 顆起疊第二疊),旁邊寫數字。
-   顏色跟著該區走:淺色頂面、深色側面;補骰子時新補的那幾顆是黃色 */
+/* 高塔:每顆骰子是一片方塊,全部疊成一排(最多 8 片),旁邊寫數字。
+   每一片長得一樣(同一個深色、上緣一條細亮線),最上面不另外畫蓋子,不然會被看成多一顆。
+   顏色跟著該區走;補骰子時新補的那幾片是黃色 */
 function drawBlocks(a, x, y, fresh) {
-  var TW = 34, TOP = 9, SIDE = 15, GAP = 4, MAX = 5;      // 頂面要比側面薄,不然會被看成多一顆
-  var topC = mix(COLORS[a.owner], [255, 255, 255], 0.62), sideC = mix(COLORS[a.owner], [0, 0, 0], 0.42);
-  var cols = a.dice > MAX ? 2 : 1, tall = Math.min(a.dice, MAX);
-  var stackW = cols * TW + (cols - 1) * GAP;
-  var left = x - (stackW + 8 + numWidth(a.dice)) / 2, base = y + (tall * SIDE + TOP) / 2;
-  shadow(left + stackW / 2, base + 2, stackW / 2 + 5);
-  ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  var TW = 34, H = 12;
+  var body = mix(COLORS[a.owner], [0, 0, 0], 0.42), shine = mix(COLORS[a.owner], [255, 255, 255], 0.25);
+  var left = x - (TW + 8 + numWidth(a.dice)) / 2, base = y + a.dice * H / 2;
+  shadow(left + TW / 2, base + 2, TW / 2 + 5);
   for (var k = 0; k < a.dice; k++) {
-    var col = k < MAX ? 0 : 1, lv = k < MAX ? k : k - MAX;
-    var dx = left + col * (TW + GAP), bottom = base - lv * SIDE, isNew = k >= a.dice - fresh;
-    ctx.fillStyle = isNew ? GOLD_DARK : sideC;
-    box(dx, bottom - SIDE - TOP, TW, SIDE + TOP, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = isNew ? GOLD : topC;
-    box(dx, bottom - SIDE - TOP, TW, TOP, 4); ctx.fill(); ctx.stroke();
+    var top = base - (k + 1) * H, isNew = k >= a.dice - fresh;
+    ctx.fillStyle = isNew ? GOLD : body; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    box(left, top, TW, H, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isNew ? '#fff3b0' : shine;
+    ctx.fillRect(left + 5, top + 3, TW - 10, 2.5);
   }
-  label(a.dice, left + stackW + 8, y + 2, 'left', PAPER, INK);
+  label(a.dice, left + TW + 8, y + 2, 'left', PAPER, INK);
 }
 
 function el(tag, cls, text) {
