@@ -258,7 +258,7 @@
   <!-- 通關 -->
   <div id="end" hidden>
     <h2>通關!</h2>
-    <p>你一個人打贏了全部三關。</p>
+    <p>你一個人打贏了全部五關。</p>
     <div class="actions"><button id="btnNewRun" class="primary full">再玩一輪</button></div>
   </div>
 
@@ -268,8 +268,8 @@
     <div id="legend"></div>
     <h2>規則</h2>
     <ul>
-      <li><strong>一個人打全部</strong>:你是淺色棋,其他顏色都是敵人,而且他們是同一隊。第一關一對一(兩人軍棋的棋盤),第二關一對二,第三關一對三(四人軍棋的直線棋盤)。輸一關就要從第一關重來。</li>
-      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打第三關時手上有三張。有「每關幾次」的卡片,每一關都會補滿。</li>
+      <li><strong>一個人打全部</strong>:你是淺色棋,其他顏色都是敵人,而且他們是同一隊。一共五關:第一、二關一對一(兩人軍棋的棋盤),第三、四關一對二,第五關一對三(四人軍棋的直線棋盤)。一對一和一對二各打兩次,第二次的電腦比較強。輸一關就要從第一關重來。</li>
+      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打最後一關時手上有五張。有「每關幾次」的卡片,每一關都會補滿。</li>
       <li><strong>目標</strong>:奪下每一個敵人的軍旗。軍旗被奪(或輪到時沒有棋能動)的那一家出局,棋子全部拿掉。你的軍旗被奪就輸了。</li>
       <li><strong>布陣</strong>:每一關開始前可以重新排自己的 25 顆棋。點兩顆棋交換位置。軍旗只能放大本營,地雷只能放最後兩排,炸彈不能放第一排,行營(圓圈)一開始要空著。</li>
       <li><strong>大小</strong>:司令 &gt; 軍長 &gt; 師長 &gt; 旅長 &gt; 團長 &gt; 營長 &gt; 連長 &gt; 排長 &gt; 工兵。大吃小,一樣大同歸於盡。</li>
@@ -279,6 +279,7 @@
       <li><strong>筆記</strong>:交手後推得出來的事會記在那顆敵棋上。淡淡的圖示加「+」表示「至少是這個等級」,「?」表示也可能是地雷。卡片亮出來的棋會直接顯示。點敵棋可以看文字說明。</li>
       <li>司令陣亡時,那一家的軍旗會亮出來。連續很久沒有交手算和局,這一關重打。</li>
       <li>進度會自動存起來,關掉再打開可以接著玩。</li>
+      <li>版本:2026-12-05(五關、九張卡片)。如果這裡的日期比較舊,把分頁關掉重新開一次。</li>
       <li style="margin-bottom:1.6em"><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示所有棋子。</li>
     </ul>
   </details>
@@ -294,11 +295,17 @@
   var $ = function (id) { return document.getElementById(id); };
   var SEAT = ['你', '紅', '紫', '橘'];
   var WHO = SEAT.slice();
+  // 電腦的性格分兩組:同樣的人數打兩次,第二次抽強的那一組
+  var WEAK = ['kid', 'warrior', 'keeper'], STRONG = ['math', 'fox', 'master'];
   var LEVELS = [null,
-    { map: 'duel', foes: [2] },
-    { map: 'grid', foes: [1, 3] },
-    { map: 'grid', foes: [1, 2, 3] }
+    { map: 'duel', foes: [2], who: WEAK },
+    { map: 'duel', foes: [2], who: STRONG },
+    { map: 'grid', foes: [1, 3], who: WEAK },
+    { map: 'grid', foes: [1, 3], who: STRONG },
+    { map: 'grid', foes: [1, 2, 3], who: WEAK.concat(STRONG) }
   ];
+  var LAST = LEVELS.length - 1;
+  function levelName(n) { return '一對' + '一二三'.charAt(LEVELS[n].foes.length - 1) + (LEVELS[n].who === STRONG ? '(強敵)' : ''); }
 
   /* ---------- 卡片 ---------- */
   var CARDS = {
@@ -348,7 +355,7 @@
     m.className = id === 'game' ? 'play ' + mapId : '';
     $('lnkRestart').hidden = id === 'end' || !run || (run.level === 1 && run.phase === 'pick');
     $('restartRow').hidden = true;
-    $('lvl').textContent = run && id !== 'end' ? '第 ' + run.level + ' 關 · 一對' + '一二三'.charAt(run.level - 1) : '';
+    $('lvl').textContent = run && id !== 'end' ? '第 ' + run.level + ' 關 · ' + levelName(run.level) : '';
   }
 
   function newRun() {
@@ -366,7 +373,7 @@
     useLevel(run.level);
     save();
     show('pick');
-    $('pickTitle').textContent = '第 ' + run.level + ' 關:一對' + '一二三'.charAt(run.level - 1);
+    $('pickTitle').textContent = '第 ' + run.level + ' 關:' + levelName(run.level);
     $('pickNote').textContent = '選一張卡片帶進這一關,之後每一關都能用。' +
       (run.cards.length ? '已經有:' + run.cards.map(function (id) { return CARDS[id].name; }).join('、') + '。' : '');
     $('offer').innerHTML = run.offer.map(function (id) {
@@ -661,7 +668,7 @@
     useLevel(run.level);
     var foes = LEVELS[run.level].foes, copy = {}, k, p;
     for (k in layout) copy[k] = layout[k];
-    var pool = shuffled(J.PERSONA_IDS), lay = [copy, null, null, null];
+    var pool = shuffled(LEVELS[run.level].who), lay = [copy, null, null, null];
     personas = [null, 'math', 'math', 'math'];
     foes.forEach(function (s, i) { personas[s] = pool[i]; lay[s] = J.randomLayout(s); });
     state = J.newGame(lay, 0, personas);
@@ -818,7 +825,7 @@
     render();
     var w = state.over.winner, btn = $('btnNext');
     btn.hidden = false;
-    if (w === 0 && run.level < 3) {
+    if (w === 0 && run.level < LAST) {
       run.level++; run.phase = 'pick'; run.offer = null;
       save();
       setStatus(msg + '<b>過關!</b>');
@@ -826,7 +833,7 @@
       btn.onclick = showPick;
     } else if (w === 0) {
       forget();
-      setStatus(msg + '<b>你打贏了三個敵人!</b>');
+      setStatus(msg + '<b>你打贏了最後一關!</b>');
       btn.textContent = '通關';
       btn.onclick = function () { gen++; run.phase = 'end'; show('end'); };
     } else if (w < 0) {
@@ -902,7 +909,7 @@
     var g;
     try { g = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { return false; }
     var r = g && g.run;
-    if (!r || !(r.level >= 1 && r.level <= 3) || !Array.isArray(r.cards) || r.cards.some(function (id) { return !CARDS[id]; })) return false;
+    if (!r || !(r.level >= 1 && r.level <= LAST) || !Array.isArray(r.cards) || r.cards.some(function (id) { return !CARDS[id]; })) return false;
     if (r.offer && (!Array.isArray(r.offer) || r.offer.some(function (id) { return !CARDS[id]; }))) r.offer = null;
     r.uses = r.uses || {};
     run = r;
