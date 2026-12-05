@@ -82,8 +82,10 @@
   .die[data-v="4"] i:nth-child(1), .die[data-v="4"] i:nth-child(3), .die[data-v="4"] i:nth-child(7), .die[data-v="4"] i:nth-child(9),
   .die[data-v="5"] i:nth-child(1), .die[data-v="5"] i:nth-child(3), .die[data-v="5"] i:nth-child(5), .die[data-v="5"] i:nth-child(7), .die[data-v="5"] i:nth-child(9),
   .die[data-v="6"] i:nth-child(1), .die[data-v="6"] i:nth-child(3), .die[data-v="6"] i:nth-child(4), .die[data-v="6"] i:nth-child(6), .die[data-v="6"] i:nth-child(7), .die[data-v="6"] i:nth-child(9) { visibility: visible; }
-  #pop.rolling .die { animation: shake 0.16s linear infinite; }
-  #pop.rolling .die:nth-child(even) { animation-direction: reverse; }
+  .die.roll { animation: shake 0.16s linear infinite; }
+  .die.roll:nth-child(even) { animation-direction: reverse; }
+  .die.stop { animation: land 0.16s ease-out; }
+  @keyframes land { from { transform: scale(1.3); } }
   @keyframes shake { 0% { transform: rotate(-14deg) translateY(-2px); } 50% { transform: rotate(12deg) translateY(2px); } 100% { transform: rotate(-14deg) translateY(-2px); } }
 
   #btnEnd {
@@ -127,7 +129,7 @@
     <ul>
       <li>地圖分成很多區域,每區有 1 ~ 8 顆骰子。你是藍色,目標是占領全部區域。</li>
       <li>輪到你時:先點自己的一區(至少要 2 顆骰子),再點相鄰的敵方區域就會進攻。一回合可以進攻任意多次。</li>
-      <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和(點一下視窗可以跳過動畫)。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
+      <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和,骰子會一顆一顆停下來(點一下視窗可以跳過動畫)。電腦互打不跳視窗。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
       <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
       <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
       <li>上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
@@ -328,9 +330,8 @@ function attack(f, t) {
   var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice);
   var win = sum(ra) > sum(rd), me = A.owner;
   var L = { f: f, t: t, a: me, d: D.owner, ra: ra, rd: rd, win: win };
-  S.last = L; S.note = ''; sel = -1; busy = true;
-  render();                                   // 先把交戰的兩區框起來
-  showBattle(L, function () {
+  S.last = L; S.note = ''; sel = -1;
+  function apply() {
     if (win) { D.owner = me; D.dice = A.dice - 1; }
     A.dice = 1;
     sel = (me === 0 && win && D.dice > 1) ? t : -1;      // 打贏就接著選新占的區,方便連續進攻
@@ -339,7 +340,12 @@ function attack(f, t) {
     if (S.over) sel = -1;
     busy = false;
     save(); render(); kick();
-  });
+  }
+  // 電腦互打不跳視窗,直接在地圖上看結果;和你有關的戰鬥才擲骰給你看
+  if (L.a !== 0 && L.d !== 0) { apply(); return; }
+  busy = true;
+  render();                                   // 先把交戰的兩區框起來
+  showBattle(L, apply);
 }
 
 /* ---------- 擲骰視窗 ---------- */
@@ -363,27 +369,33 @@ function popRow(p, n) {
   return row;
 }
 
+/* 骰子全部先搖,然後一顆一顆停下來(先進攻方、再守方),總和跟著往上加 */
 function showBattle(L, done) {
   var pop = document.getElementById('pop');
   var rowA = popRow(L.a, L.ra.length), rowD = popRow(L.d, L.rd.length), verdict = el('div', 'verdict', '');
-  var mine = L.a === 0 || L.d === 0;
-  var rollMs = fast ? (mine ? 350 : 120) : 750, holdMs = fast ? (mine ? 650 : 320) : 1100;
+  var firstMs = fast ? 250 : 500, stepMs = fast ? 110 : 230, holdMs = fast ? 700 : 1200;
+  var all = L.ra.concat(L.rd), shown = 0, sa = 0, sd = 0;
   pop.textContent = '';
   pop.appendChild(rowA); pop.appendChild(rowD); pop.appendChild(verdict);
-  pop.className = 'rolling'; pop.hidden = false;
+  pop.className = ''; pop.hidden = false;
   var dice = pop.querySelectorAll('.die');
+  for (var i = 0; i < dice.length; i++) dice[i].classList.add('roll');
 
   function finish() {
-    clearTimeout(popT); popT = popSkip = null;
+    clearTimeout(popT); clearInterval(popIv); popT = popIv = popSkip = null;
     pop.hidden = true;
     done();
   }
-  function settle() {
-    clearTimeout(popT); clearInterval(popIv); popIv = null;
-    pop.className = '';
-    L.ra.concat(L.rd).forEach(function (v, i) { dice[i].dataset.v = v; });
-    rowA.lastChild.textContent = sum(L.ra);
-    rowD.lastChild.textContent = sum(L.rd);
+  function stopOne() {
+    var v = all[shown], die = dice[shown];
+    die.classList.remove('roll'); die.classList.add('stop');
+    die.dataset.v = v;
+    if (shown < L.ra.length) { sa += v; rowA.lastChild.textContent = sa; }
+    else { sd += v; rowD.lastChild.textContent = sd; }
+    shown++;
+  }
+  function result() {
+    clearInterval(popIv); popIv = null;
     rowA.classList.add(L.win ? 'won' : 'lost');
     rowD.classList.add(L.win ? 'lost' : 'won');
     verdict.textContent = L.win ? NAMES[L.a] + ' 進攻成功' : NAMES[L.d] + ' 守住了';
@@ -391,11 +403,21 @@ function showBattle(L, done) {
     popSkip = finish;
     popT = setTimeout(finish, holdMs);
   }
+  function step() {
+    stopOne();
+    if (shown < all.length) popT = setTimeout(step, stepMs);
+    else popT = setTimeout(result, stepMs);
+  }
+  // 點一下:剩下的骰子一次停下來,直接看結果
+  popSkip = function () {
+    clearTimeout(popT);
+    while (shown < all.length) stopOne();
+    result();
+  };
   popIv = setInterval(function () {
-    for (var i = 0; i < dice.length; i++) dice[i].dataset.v = 1 + rnd(6);
+    for (var i = shown; i < dice.length; i++) dice[i].dataset.v = 1 + rnd(6);
   }, 70);
-  popSkip = settle;
-  popT = setTimeout(settle, rollMs);
+  popT = setTimeout(step, firstMs);
 }
 
 function endTurn() {
@@ -419,7 +441,7 @@ function endTurn() {
 function kick() {
   clearTimeout(timer); timer = null;
   if (S.over || cur() === 0) return;
-  timer = setTimeout(aiStep, fast ? 60 : 300);
+  timer = setTimeout(aiStep, fast ? 90 : 520);
 }
 
 function aiStep() {
