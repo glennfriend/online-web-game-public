@@ -720,13 +720,13 @@ function drawBlocks(a, x, y, fresh, o) {
 /* 圓幣:像一疊籌碼 */
 function drawCoins(a, x, y, fresh, topC, sideC) {
   var RX = 19, RY = 7, TH = 10, GAP = 6;
-  var cols = a.dice > 4 ? 2 : 1, tall = Math.min(a.dice, 4);
+  var cols = a.dice > 5 ? 2 : 1, tall = Math.min(a.dice, 5);
   var stackW = cols * 2 * RX + (cols - 1) * GAP;
   var left = x - (stackW + 8 + numWidth(a.dice)) / 2, base = y + (tall * TH + 2 * RY) / 2 - RY;
   shadow(left + stackW / 2, base + 4, stackW / 2 + 4);
   ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
   for (var k = 0; k < a.dice; k++) {
-    var col = k < 4 ? 0 : 1, lv = k < 4 ? k : k - 4;
+    var col = k < 5 ? 0 : 1, lv = k < 5 ? k : k - 5;
     var mx = left + RX + col * (2 * RX + GAP), by = base - lv * TH, ty = by - TH, isNew = k >= a.dice - fresh;
     ctx.fillStyle = isNew ? GOLD_DARK : sideC;
     ctx.beginPath();
@@ -758,10 +758,10 @@ function drawFace(a, x, y, fresh, topC, sideC, pipC) {
 
 var STYLES = [
   { name: '同色方塊', draw: function (a, x, y, f) {
-      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.62), sideC: darkOf(a, 0.42), tall: 4, side: 17 });
+      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.62), sideC: darkOf(a, 0.42), tall: 5, side: 15 });
     } },
   { name: '同色亮面', draw: function (a, x, y, f) {      // 頂面接近白色,對比比較強
-      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.9), sideC: darkOf(a, 0.3), tall: 4, side: 17 });
+      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.9), sideC: darkOf(a, 0.3), tall: 5, side: 15 });
     } },
   { name: '同色高塔', draw: function (a, x, y, f) {      // 只疊一疊,越多越高
       drawBlocks(a, x, y, f, { topC: lightOf(a, 0.62), sideC: darkOf(a, 0.42), tall: 8, side: 10 });
