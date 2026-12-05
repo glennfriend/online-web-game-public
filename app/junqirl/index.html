@@ -269,7 +269,7 @@
     <h2>規則</h2>
     <ul>
       <li><strong>一個人打全部</strong>:你是淺色棋,其他顏色都是敵人,而且他們是同一隊。一共五關:第一、二關一對一(兩人軍棋的棋盤),第三、四關一對二,第五關一對三(四人軍棋的直線棋盤)。一對一和一對二各打兩次,第二次的電腦比較強。輸一關就要從第一關重來。</li>
-      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打最後一關時手上有五張。有「每關幾次」的卡片,每一關都會補滿。</li>
+      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打最後一關時手上有五張。卡片有兩種:間諜、探雷、鐵甲、驗屍拿到就自動生效;偵察、裁軍、援軍、晉升、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。</li>
       <li><strong>目標</strong>:奪下每一個敵人的軍旗。軍旗被奪(或輪到時沒有棋能動)的那一家出局,棋子全部拿掉。你的軍旗被奪就輸了。</li>
       <li><strong>布陣</strong>:每一關開始前可以重新排自己的 25 顆棋。點兩顆棋交換位置。軍旗只能放大本營,地雷只能放最後兩排,炸彈不能放第一排,行營(圓圈)一開始要空著。</li>
       <li><strong>大小</strong>:司令 &gt; 軍長 &gt; 師長 &gt; 旅長 &gt; 團長 &gt; 營長 &gt; 連長 &gt; 排長 &gt; 工兵。大吃小,一樣大同歸於盡。</li>
@@ -310,13 +310,13 @@
   /* ---------- 卡片 ---------- */
   var CARDS = {
     autopsy:   { name: '驗屍',   desc: '我軍和敵棋交手陣亡時(不管誰撞誰),顯示對方那顆棋是什麼,之後一直看得到。' },
-    scout:     { name: '偵察',   desc: '開戰時,每個敵人隨機亮出 5 顆棋。' },
+    scout:     { name: '偵察',   desc: '每關一次,輪到你時按下:每個敵人隨機亮出 5 顆棋。', uses: 1 },
     spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令。' },
     sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
-    reinforce: { name: '援軍',   desc: '開戰時,我方中央行營多一顆軍長。' },
-    disarm:    { name: '裁軍',   desc: '開戰時,每個敵人隨機少 3 顆棋(司令、地雷、軍旗除外)。' },
+    reinforce: { name: '援軍',   desc: '每關一次,輪到你時按下:我方空著的行營多一顆軍長(中央優先)。', uses: 1 },
+    disarm:    { name: '裁軍',   desc: '每關一次,輪到你時按下:每個敵人隨機少 3 顆棋(司令、地雷、軍旗除外)。', uses: 1 },
     armor:     { name: '鐵甲',   desc: '每關一次,我方司令該陣亡時不會死:撞到地雷退回原位;碰到炸彈或對方司令,只有對方陣亡。' },
-    promote:   { name: '晉升',   desc: '開戰時,我方隨機 3 顆棋(排長、連長、營長、團長)升一級。' },
+    promote:   { name: '晉升',   desc: '每關一次,輪到你時按下:我方隨機 3 顆棋(排長、連長、營長、團長)升一級。', uses: 1 },
     march:     { name: '急行軍', desc: '每關 2 次,按下之後這一回合可以連走兩步。', uses: 2 }
   };
   var CARD_IDS = Object.keys(CARDS);
@@ -396,9 +396,10 @@
     var playing = run.phase === 'play';
     var html = run.cards.map(function (id) {
       var c = CARDS[id], cls = '', label = c.name;
-      if (id === 'march' && playing) {
+      if (c.uses && playing) {
+        // 要按才會用的卡片:藍框是還能用,後面的數字是這一關還剩幾次
         label += ' ×' + left(id);
-        cls = armed ? 'use on' : left(id) > 0 ? 'use' : 'spent';
+        cls = id === 'march' && armed ? 'use on' : left(id) > 0 ? 'use' : 'spent';
       }
       if (id === 'armor' && playing && !myArmor()) cls = 'spent';
       return '<button class="' + cls + '" data-id="' + id + '">' + label + '</button>';
@@ -421,7 +422,55 @@
       line.innerHTML = armed ? '<b>急行軍</b>:這一步走完,可以再走一步。再按一次取消。' : '急行軍取消了。';
       return;
     }
-    line.innerHTML = '<b>' + c.name + '</b>:' + c.desc;
+    if (c.uses && id !== 'march' && run.phase === 'play' && left(id) > 0) {
+      if (busy || !state || state.over || state.turn !== 0) { line.innerHTML = '<b>' + c.name + '</b>:輪到你的時候才能用。'; return; }
+      var msg = useCard(id);
+      if (!msg) return;
+      run.uses[id] = left(id) - 1;
+      sel = -1; dests = [];
+      save();
+      render();
+      line.innerHTML = '<b>' + c.name + '</b>:' + msg + ' 輪到你。';
+      return;
+    }
+    line.innerHTML = '<b>' + c.name + '</b>:' + c.desc + (c.uses && run.phase === 'play' && left(id) <= 0 ? '(這一關用完了)' : '');
+  }
+  /** 使用一張要按才生效的卡片。回傳說明文字;用不了就自己顯示原因並回傳空字串 */
+  function useCard(id) {
+    var p, foes = LEVELS[run.level].foes.filter(function (s) { return state.alive[s]; }), n = 0;
+    function piecesOf(s) {
+      var out = [];
+      for (var q = 0; q < N; q++) if (state.board[q] && state.board[q].side === s) out.push(q);
+      return out;
+    }
+    if (id === 'scout') {
+      foes.forEach(function (s) {
+        shuffled(piecesOf(s).filter(function (q) { return !seen[state.board[q].id] && !state.board[q].revealed; })).slice(0, 5).forEach(function (q) { seen[state.board[q].id] = 1; n++; });
+      });
+      return '亮出了 ' + n + ' 顆敵棋。';
+    }
+    if (id === 'disarm') {
+      foes.forEach(function (s) {
+        shuffled(piecesOf(s).filter(function (q) { var t = state.board[q].type; return t <= 8 || t === J.BOMB; })).slice(0, 3).forEach(function (q) { state.board[q] = null; n++; });
+      });
+      return '拿掉了 ' + n + ' 顆敵棋。';
+    }
+    if (id === 'promote') {
+      var names = [];
+      shuffled(piecesOf(0).filter(function (q) { return state.board[q].type >= 2 && state.board[q].type <= 5; })).slice(0, 3).forEach(function (q) {
+        names.push(J.NAMES[state.board[q].type] + '→' + J.NAMES[state.board[q].type + 1]);
+        state.board[q].type++;
+      });
+      if (!names.length) { setStatus('<b>晉升</b>:沒有可以升級的棋(排長、連長、營長、團長)。'); return ''; }
+      return names.join('、') + '。';
+    }
+    if (id === 'reinforce') {
+      var spots = [[2, 2], [1, 1], [1, 3], [3, 1], [3, 3]].map(function (x) { return J.pos(0, x[0], x[1]); }).filter(function (q) { return !state.board[q]; });
+      if (!spots.length) { setStatus('<b>援軍</b>:我方的行營都有棋,先空出一個再用。'); return ''; }
+      J.addPiece(state, spots[0], 0, 8);
+      return '一顆軍長進了行營。';
+    }
+    return '';
   }
   $('handSetup').addEventListener('click', handClick);
   $('handGame').addEventListener('click', handClick);
@@ -678,26 +727,11 @@
     foes.forEach(function (s) {
       var mine = [];
       for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === s) mine.push(p);
-      if (has('disarm')) {
-        shuffled(mine.filter(function (q) { var t = state.board[q].type; return t <= 8 || t === J.BOMB; })).slice(0, 3).forEach(function (q) {
-          state.board[q] = null;
-          mine.splice(mine.indexOf(q), 1);
-        });
-      }
       mine.forEach(function (q) {
         var t = state.board[q].type;
         if ((has('spy') && t === 9) || (has('sweeper') && t === J.MINE)) seen[state.board[q].id] = 1;
       });
-      if (has('scout')) {
-        shuffled(mine.filter(function (q) { return !seen[state.board[q].id]; })).slice(0, 5).forEach(function (q) { seen[state.board[q].id] = 1; });
-      }
     });
-    if (has('promote')) {
-      var low = [];
-      for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === 0 && state.board[p].type >= 2 && state.board[p].type <= 5) low.push(p);
-      shuffled(low).slice(0, 3).forEach(function (q) { state.board[q].type++; });
-    }
-    if (has('reinforce')) J.addPiece(state, J.pos(0, 2, 2), 0, 8);
     if (has('armor')) for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === 0 && state.board[p].type === 9) state.board[p].armor = 1;
 
     run.phase = 'play';
