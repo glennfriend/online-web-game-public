@@ -54,19 +54,37 @@
   #board { display: block; width: 100%; touch-action: manipulation; cursor: pointer; }
 
   #status { min-height: 22px; margin: 6px 0 4px; font-size: 14px; text-align: center; }
-  #battle {
-    min-height: 58px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
-    font-size: 13px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  /* 進攻時跳在地圖中間的擲骰視窗 */
+  #wrap { position: relative; }
+  #pop[hidden] { display: none; }
+  #pop {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
+    width: min(96%, 350px); padding: 12px 12px 10px; border: 2px solid var(--ink); border-radius: 16px;
+    background: var(--panel); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4); cursor: pointer;
+    animation: popin 0.14s ease-out;
   }
-  #battle .side { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
-  #battle .who { color: #fff; border-radius: 5px; padding: 0 6px; margin-right: 3px; font-size: 12px; line-height: 20px; }
-  #battle .pip {
-    width: 20px; height: 20px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg);
-    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-variant-numeric: tabular-nums;
+  @keyframes popin { from { transform: translate(-50%, -50%) scale(0.8); opacity: 0; } }
+  #pop .side { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 10px; transition: opacity 0.2s; }
+  #pop .who { flex: none; width: 34px; text-align: center; color: #fff; border-radius: 6px; font-size: 14px; line-height: 26px; }
+  #pop .dice { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+  #pop .sum { flex: none; width: 44px; text-align: right; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #pop .side.lost { opacity: 0.4; }
+  #pop .side.won .sum { transform: scale(1.2); transition: transform 0.15s; }
+  #pop .verdict { min-height: 28px; margin-top: 4px; text-align: center; font-size: 19px; font-weight: 700; letter-spacing: 2px; }
+  .die {
+    width: 28px; height: 28px; padding: 3px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+    background: #fffdf8; border: 2px solid #15171c; border-radius: 6px;
   }
-  #battle .sum { margin-left: 4px; font-weight: 700; font-size: 15px; }
-  #battle .res { margin-left: 6px; color: var(--muted); }
-  #battle .empty { color: var(--muted); text-align: center; }
+  .die i { width: 5px; height: 5px; border-radius: 50%; background: #15171c; place-self: center; visibility: hidden; }
+  .die[data-v="1"] i:nth-child(5),
+  .die[data-v="2"] i:nth-child(1), .die[data-v="2"] i:nth-child(9),
+  .die[data-v="3"] i:nth-child(1), .die[data-v="3"] i:nth-child(5), .die[data-v="3"] i:nth-child(9),
+  .die[data-v="4"] i:nth-child(1), .die[data-v="4"] i:nth-child(3), .die[data-v="4"] i:nth-child(7), .die[data-v="4"] i:nth-child(9),
+  .die[data-v="5"] i:nth-child(1), .die[data-v="5"] i:nth-child(3), .die[data-v="5"] i:nth-child(5), .die[data-v="5"] i:nth-child(7), .die[data-v="5"] i:nth-child(9),
+  .die[data-v="6"] i:nth-child(1), .die[data-v="6"] i:nth-child(3), .die[data-v="6"] i:nth-child(4), .die[data-v="6"] i:nth-child(6), .die[data-v="6"] i:nth-child(7), .die[data-v="6"] i:nth-child(9) { visibility: visible; }
+  #pop.rolling .die { animation: shake 0.16s linear infinite; }
+  #pop.rolling .die:nth-child(even) { animation-direction: reverse; }
+  @keyframes shake { 0% { transform: rotate(-14deg) translateY(-2px); } 50% { transform: rotate(12deg) translateY(2px); } 100% { transform: rotate(-14deg) translateY(-2px); } }
 
   #btnEnd {
     width: 100%; min-height: 48px; margin-top: 8px; border: 1px solid var(--accent); border-radius: 10px;
@@ -97,9 +115,11 @@
   </div>
 
   <div id="players"></div>
-  <canvas id="board" width="1080" height="1080"></canvas>
+  <div id="wrap">
+    <canvas id="board" width="1080" height="1080"></canvas>
+    <div id="pop" hidden></div>
+  </div>
   <div id="status"></div>
-  <div id="battle"></div>
   <button id="btnEnd" type="button">結束回合</button>
 
   <details>
@@ -107,7 +127,7 @@
     <ul>
       <li>地圖分成很多區域,每區有 1 ~ 8 顆骰子。你是藍色,目標是占領全部區域。</li>
       <li>輪到你時:先點自己的一區(至少要 2 顆骰子),再點相鄰的敵方區域就會進攻。一回合可以進攻任意多次。</li>
-      <li>進攻:雙方把該區全部骰子擲出比總和。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
+      <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和(點一下視窗可以跳過動畫)。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
       <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
       <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
       <li>上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
@@ -130,6 +150,8 @@ var W = 1080, HW = W / (COLS + 0.5), SIZE = HW / Math.sqrt(3);
 var S = null;          // 存檔的遊戲狀態
 var sel = -1;          // 目前選到的自己區域
 var timer = null;      // 電腦行動的計時器
+var busy = false;      // 擲骰視窗還開著,先不能操作
+var popT = null, popIv = null, popSkip = null;
 var coin = {};
 var wantN = +localStorage.getItem(KEY_N) || 4;
 var fast = localStorage.getItem(KEY_FAST) === '1';
@@ -243,6 +265,7 @@ function genMap(count) {
 
 function newGame() {
   clearTimeout(timer); timer = null;
+  closePop();
   var n = wantN, count = n * Math.round(24 / n);
   var map = genMap(count), i, p;
   var owners = [];
@@ -304,15 +327,75 @@ function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
 function attack(f, t) {
   var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice);
   var win = sum(ra) > sum(rd), me = A.owner;
-  S.last = { f: f, t: t, a: me, d: D.owner, ra: ra, rd: rd, win: win };
-  if (win) { D.owner = me; D.dice = A.dice - 1; }
-  A.dice = 1;
-  S.note = '';
-  sel = (me === 0 && win && D.dice > 1) ? t : -1;      // 打贏就接著選新占的區,方便連續進攻
-  if (!alive(0)) { S.over = true; S.winner = me; }
-  else if (S.areas.every(function (a) { return a.owner === me; })) { S.over = true; S.winner = me; }
-  if (S.over) sel = -1;
-  save(); render(); kick();
+  var L = { f: f, t: t, a: me, d: D.owner, ra: ra, rd: rd, win: win };
+  S.last = L; S.note = ''; sel = -1; busy = true;
+  render();                                   // 先把交戰的兩區框起來
+  showBattle(L, function () {
+    if (win) { D.owner = me; D.dice = A.dice - 1; }
+    A.dice = 1;
+    sel = (me === 0 && win && D.dice > 1) ? t : -1;      // 打贏就接著選新占的區,方便連續進攻
+    if (!alive(0)) { S.over = true; S.winner = me; }
+    else if (S.areas.every(function (a) { return a.owner === me; })) { S.over = true; S.winner = me; }
+    if (S.over) sel = -1;
+    busy = false;
+    save(); render(); kick();
+  });
+}
+
+/* ---------- 擲骰視窗 ---------- */
+
+function closePop() {
+  clearTimeout(popT); clearInterval(popIv); popT = popIv = popSkip = null;
+  document.getElementById('pop').hidden = true;
+  busy = false;
+}
+
+function popRow(p, n) {
+  var row = el('div', 'side'), who = el('span', 'who', NAMES[p]), dice = el('div', 'dice');
+  who.style.background = COLORS[p];
+  for (var k = 0; k < n; k++) {
+    var die = el('span', 'die');
+    for (var j = 0; j < 9; j++) die.appendChild(el('i'));
+    die.dataset.v = 1 + rnd(6);
+    dice.appendChild(die);
+  }
+  row.appendChild(who); row.appendChild(dice); row.appendChild(el('span', 'sum', '?'));
+  return row;
+}
+
+function showBattle(L, done) {
+  var pop = document.getElementById('pop');
+  var rowA = popRow(L.a, L.ra.length), rowD = popRow(L.d, L.rd.length), verdict = el('div', 'verdict', '');
+  var mine = L.a === 0 || L.d === 0;
+  var rollMs = fast ? (mine ? 350 : 120) : 750, holdMs = fast ? (mine ? 650 : 320) : 1100;
+  pop.textContent = '';
+  pop.appendChild(rowA); pop.appendChild(rowD); pop.appendChild(verdict);
+  pop.className = 'rolling'; pop.hidden = false;
+  var dice = pop.querySelectorAll('.die');
+
+  function finish() {
+    clearTimeout(popT); popT = popSkip = null;
+    pop.hidden = true;
+    done();
+  }
+  function settle() {
+    clearTimeout(popT); clearInterval(popIv); popIv = null;
+    pop.className = '';
+    L.ra.concat(L.rd).forEach(function (v, i) { dice[i].dataset.v = v; });
+    rowA.lastChild.textContent = sum(L.ra);
+    rowD.lastChild.textContent = sum(L.rd);
+    rowA.classList.add(L.win ? 'won' : 'lost');
+    rowD.classList.add(L.win ? 'lost' : 'won');
+    verdict.textContent = L.win ? NAMES[L.a] + ' 進攻成功' : NAMES[L.d] + ' 守住了';
+    verdict.style.color = COLORS[L.win ? L.a : L.d];
+    popSkip = finish;
+    popT = setTimeout(finish, holdMs);
+  }
+  popIv = setInterval(function () {
+    for (var i = 0; i < dice.length; i++) dice[i].dataset.v = 1 + rnd(6);
+  }, 70);
+  popSkip = settle;
+  popT = setTimeout(settle, rollMs);
 }
 
 function endTurn() {
@@ -336,7 +419,7 @@ function endTurn() {
 function kick() {
   clearTimeout(timer); timer = null;
   if (S.over || cur() === 0) return;
-  timer = setTimeout(aiStep, fast ? 90 : 520);
+  timer = setTimeout(aiStep, fast ? 60 : 300);
 }
 
 function aiStep() {
@@ -470,16 +553,6 @@ function el(tag, cls, text) {
   return e;
 }
 
-function sideRow(p, rolls, text) {
-  var row = el('div', 'side'), who = el('span', 'who', NAMES[p]);
-  who.style.background = COLORS[p];
-  row.appendChild(who);
-  rolls.forEach(function (v) { row.appendChild(el('span', 'pip', v)); });
-  row.appendChild(el('span', 'sum', '= ' + sum(rolls)));
-  if (text) row.appendChild(el('span', 'res', text));
-  return row;
-}
-
 function render() {
   draw();
 
@@ -497,22 +570,14 @@ function render() {
 
   var status = document.getElementById('status'), text;
   if (S.over) text = S.winner === 0 ? '你占領了全部區域,獲勝!' : '你被消滅了。按「新遊戲」再來一局。';
+  else if (busy) text = NAMES[S.last.a] + ' 進攻 ' + NAMES[S.last.d] + '…';
   else if (cur() !== 0) text = (S.note ? S.note + '。' : '') + NAMES[cur()] + ' 行動中…';
   else if (sel >= 0) text = '點相鄰的敵方區域進攻(亮著的區域)';
   else text = (S.note ? S.note + '。' : '') + '輪到你:點自己至少有 2 顆骰子的區域';
   status.textContent = text;
 
-  var battle = document.getElementById('battle'), L = S.last;
-  battle.textContent = '';
-  if (L) {
-    battle.appendChild(sideRow(L.a, L.ra, L.win ? '進攻成功' : '進攻失敗'));
-    battle.appendChild(sideRow(L.d, L.rd, L.win ? '' : '守住了'));
-  } else {
-    battle.appendChild(el('div', 'empty', '進攻時,這裡會顯示雙方擲出的骰子'));
-  }
-
   var btn = document.getElementById('btnEnd');
-  btn.disabled = !S.over && cur() !== 0;
+  btn.disabled = busy || (!S.over && cur() !== 0);
   btn.textContent = S.over ? '新遊戲' : '結束回合';
 
   Array.prototype.forEach.call(document.querySelectorAll('#segN button'), function (b) {
@@ -537,7 +602,7 @@ function hit(e) {
 }
 
 board.addEventListener('click', function (e) {
-  if (S.over || cur() !== 0) return;
+  if (busy || S.over || cur() !== 0) return;
   var id = hit(e);
   if (id < 0) sel = -1;
   else if (S.areas[id].owner === 0) {
@@ -549,7 +614,9 @@ board.addEventListener('click', function (e) {
   render();
 });
 
+document.getElementById('pop').addEventListener('click', function () { if (popSkip) popSkip(); });
 document.getElementById('btnEnd').addEventListener('click', function () {
+  if (busy) return;
   if (S.over) newGame();
   else if (cur() === 0) endTurn();
 });
