@@ -269,7 +269,7 @@
     <h2>規則</h2>
     <ul>
       <li><strong>一個人打全部</strong>:你是淺色棋,其他顏色都是敵人,而且他們是同一隊。一共五關:第一、二關一對一(兩人軍棋的棋盤),第三、四關一對二,第五關一對三(四人軍棋的直線棋盤)。一對一和一對二各打兩次,第二次的電腦比較強。輸一關就要從第一關重來。</li>
-      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打最後一關時手上有五張。卡片有兩種:間諜、探雷、鐵甲、護旗、驗屍拿到就自動生效;偵察、裁軍、援軍、晉升、透視、傘兵、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。</li>
+      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打最後一關時手上有五張。卡片有兩種:間諜、探雷、鐵甲、護旗、驗屍、老兵拿到就自動生效;偵察、裁軍、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。</li>
       <li><strong>目標</strong>:奪下每一個敵人的軍旗。軍旗被奪(或輪到時沒有棋能動)的那一家出局,棋子全部拿掉。你的軍旗被奪就輸了。</li>
       <li><strong>布陣</strong>:每一關開始前可以重新排自己的 25 顆棋。點兩顆棋交換位置。軍旗只能放大本營,地雷只能放最後兩排,炸彈不能放第一排,行營(圓圈)一開始要空著。</li>
       <li><strong>大小</strong>:司令 &gt; 軍長 &gt; 師長 &gt; 旅長 &gt; 團長 &gt; 營長 &gt; 連長 &gt; 排長 &gt; 工兵。大吃小,一樣大同歸於盡。</li>
@@ -279,7 +279,7 @@
       <li><strong>筆記</strong>:交手後推得出來的事會記在那顆敵棋上。淡淡的圖示加「+」表示「至少是這個等級」,「?」表示也可能是地雷。卡片亮出來的棋會直接顯示。點敵棋可以看文字說明。</li>
       <li>司令陣亡時,那一家的軍旗會亮出來。連續很久沒有交手算和局,這一關重打。</li>
       <li>進度會自動存起來,關掉再打開可以接著玩。</li>
-      <li>版本:2026-12-05b(五關、十二張卡片)。如果這裡的日期比較舊,把分頁關掉重新開一次。</li>
+      <li>版本:2026-12-05c(五關、十四張卡片)。如果這裡的日期比較舊,把分頁關掉重新開一次。</li>
       <li style="margin-bottom:1.6em"><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示所有棋子。</li>
     </ul>
   </details>
@@ -318,8 +318,10 @@
     armor:     { name: '鐵甲',   desc: '每關一次,我方司令該陣亡時不會死:撞到地雷退回原位;碰到炸彈或對方司令,只有對方陣亡。' },
     promote:   { name: '晉升',   desc: '每關一次,輪到你時按下:我方隨機 3 顆棋(排長、連長、營長、團長)升一級。', uses: 1 },
     guard:     { name: '護旗',   desc: '每關一次,我方軍旗被奪時不會輸:來奪旗的那顆敵棋陣亡,軍旗還在。' },
-    xray:      { name: '透視',   desc: '每關 3 次,輪到你時按下,再點一顆敵棋:看它是什麼,之後一直看得到。', uses: 3, target: true },
-    para:      { name: '傘兵',   desc: '每關一次,輪到你時按下,再點任何一個空的位置:空投一顆排長到那裡。', uses: 1, target: true },
+    xray:      { name: '透視',   desc: '每關 3 次,輪到你時按下,再點一顆敵棋:看它是什麼,之後一直看得到。', uses: 3, target: true, prompt: '點一顆敵人的棋。' },
+    para:      { name: '傘兵',   desc: '每關一次,輪到你時按下,再點任何一個空的位置:空投一顆排長到那裡。', uses: 1, target: true, prompt: '點一個空的位置。' },
+    turncoat:  { name: '策反',   desc: '每關一次,輪到你時按下,再點一顆已經亮出來、營長以下的敵棋:它變成我方的棋。', uses: 1, target: true, prompt: '點一顆已經亮出來、營長以下的敵棋。' },
+    veteran:   { name: '老兵',   desc: '我方的棋每在交手中贏 2 次(進攻或防守都算),升一級,最高到軍長。工兵、炸彈、地雷不會升。' },
     march:     { name: '急行軍', desc: '每關 2 次,按下之後這一回合可以連走兩步。', uses: 2 }
   };
   var CARD_IDS = Object.keys(CARDS);
@@ -432,7 +434,7 @@
       target = target === id ? '' : id;
       sel = -1; dests = [];
       render();
-      line.innerHTML = !target ? c.name + '取消了。' : '<b>' + c.name + '</b>:' + (id === 'xray' ? '點一顆敵人的棋。' : '點一個空的位置。') + '再按一次卡片取消。';
+      line.innerHTML = !target ? c.name + '取消了。' : '<b>' + c.name + '</b>:' + c.prompt + '再按一次卡片取消。';
       return;
     }
     if (c.uses && id !== 'march' && run.phase === 'play' && left(id) > 0) {
@@ -456,6 +458,14 @@
       if (seen[pc.id] || pc.revealed) { setStatus('<b>透視</b>:這顆已經知道是' + J.NAMES[pc.type] + '了,換一顆。'); return; }
       seen[pc.id] = 1;
       msg = '<b>透視</b>:' + WHO[pc.side] + '的這顆棋是<b>' + J.NAMES[pc.type] + '</b>。';
+    } else if (id === 'turncoat') {
+      var memo = pc && pc.side !== 0 ? noteOf(pc) : null;
+      if (!pc || pc.side === 0) { setStatus('<b>策反</b>:' + CARDS[id].prompt + '再按一次卡片取消。'); return; }
+      if (!(seen[pc.id] || (memo && memo.exact))) { setStatus('<b>策反</b>:要先知道這顆棋是什麼才能策反,換一顆。'); return; }
+      if (pc.type > 4) { setStatus('<b>策反</b>:這顆是' + J.NAMES[pc.type] + ',只能策反營長以下的棋,換一顆。'); return; }
+      msg = '<b>策反</b>:' + WHO[pc.side] + '的<b>' + J.NAMES[pc.type] + '</b>變成你的棋了。';
+      pc.side = 0;
+      pc.kills = 0;
     } else {
       if (p < 0 || pc) { setStatus('<b>傘兵</b>:點一個空的位置。再按一次卡片取消。'); return; }
       J.addPiece(state, p, 0, 2);
@@ -678,7 +688,7 @@
       }
       place(node, p);
       var face = faceOf(pc), memo = face ? null : noteOf(pc);
-      var key = face ? String(face) : memo ? 'n' + memo.type + (memo.exact ? 'e' : memo.mine ? 'm' : '') : '';
+      var key = face ? face + (pc.side ? 'd' : 'l') : memo ? 'n' + memo.type + (memo.exact ? 'e' : memo.mine ? 'm' : '') : '';
       if (key !== node._face) {
         if (face) node.innerHTML = iconHTML(face, pc.side !== 0, 96);
         else if (memo) node.innerHTML = iconHTML(memo.type, true, 96) + (memo.exact ? '' : '<span class="plus">' + (memo.mine ? '?' : '+') + '</span>');
@@ -787,11 +797,13 @@
   function describe(ev) {
     var a = ev.attacker, d = ev.defender, text = '', res = ev.result;
     if (d) {
-      text = '<b>' + WHO[a.side] + '</b>' + (a.side === 0 ? '的' + J.NAMES[a.type] : '') + ' 攻擊 <b>' + WHO[d.side] + '</b>' +
-        (d.side === 0 ? '的' + J.NAMES[d.type] : '') + ':' +
+      var nm = function (pc) { return J.NAMES[ev.vet === pc ? ev.vetWas : pc.type]; };   // 剛升級的棋,交手時還是原本的等級
+      text = '<b>' + WHO[a.side] + '</b>' + (a.side === 0 ? '的' + nm(a) : '') + ' 攻擊 <b>' + WHO[d.side] + '</b>' +
+        (d.side === 0 ? '的' + nm(d) : '') + ':' +
         (res === 'flag' ? '奪下軍旗!' : res === 'guard' ? '想奪軍旗,被<b>護旗</b>擋下,那顆棋陣亡。' : res === 'bounce' ? '撞上地雷,鐵甲擋住了,退回原位。' :
           res === 'win' ? '攻方勝。' : res === 'lose' ? '攻方敗。' : '同歸於盡。');
       if (ev.armor && res !== 'bounce' && res !== 'guard') text += ' 鐵甲擋下了這一擊。';
+      if (ev.promoted) text += ' <b>老兵</b>:' + ev.promoted + '。';
       if (ev.shown) text += ' 驗屍:對方是<b>' + J.NAMES[ev.shown.type] + '</b>。';
     }
     ev.commanderDied.forEach(function (s) { if (state.alive[s]) text += ' ' + WHO[s] + '的司令陣亡,軍旗亮出來了。'; });
@@ -843,6 +855,18 @@
       if (mover.side === 0 && (r === 'lose' || r === 'tie' || r === 'bounce')) foe = ev.defender;       // 我撞上去陣亡
       else if (ev.defender.side === 0 && (r === 'win' || r === 'tie')) foe = mover;                    // 敵人撞過來,我的棋陣亡
       if (foe) { seen[foe.id] = 1; ev.shown = foe; }
+    }
+    // 老兵:我方的棋在交手中贏了(進攻贏,或防守時對方輸),每 2 次升一級
+    if (has('veteran') && ev.defender) {
+      var vet = mover.side === 0 && ev.result === 'win' ? mover : ev.defender.side === 0 && mover.side !== 0 && ev.result === 'lose' ? ev.defender : null;
+      if (vet) {
+        vet.kills = (vet.kills || 0) + 1;
+        if (vet.kills % 2 === 0 && vet.type >= 2 && vet.type <= 7) {
+          ev.promoted = J.NAMES[vet.type] + '升為' + J.NAMES[vet.type + 1];
+          ev.vet = vet; ev.vetWas = vet.type;
+          vet.type++;
+        }
+      }
     }
     // 急行軍:這一步走完,還是輪到我
     var again = false;
