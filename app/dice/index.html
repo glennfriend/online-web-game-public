@@ -116,6 +116,7 @@
   <header>
     <h1>骰子占地</h1>
     <nav>
+      <a href="#" id="lnkStyle">樣式</a>
       <a href="#" id="lnkNew">新遊戲</a>
       <a href="../index.html">選單</a>
     </nav>
@@ -658,42 +659,130 @@ function draw() {
   if (S.last) { outline(S.last.f, '#ffffff', 5); outline(S.last.t, '#ffffff', 5); }
   if (sel >= 0) outline(sel, '#ffffff', 9);
 
-  // 骰子:畫成從斜上方看的方塊,一顆疊一顆(一疊最多 4 顆,第 5 顆起疊第二疊),旁邊再寫數字
-  var TW = 34, TOP = 20, SIDE = 15, GAP = 4;
-  function box(x, y, w, h, r) {
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
-  }
-  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.font = '800 44px "Segoe UI", sans-serif';
   ctx.lineJoin = 'round';
   S.areas.forEach(function (a, id) {
-    var x = cx(a.mid) + offX, y = cy(a.mid) + offY;
-    var cols = a.dice > 4 ? 2 : 1, tall = Math.min(a.dice, 4);
-    var numW = ctx.measureText(String(a.dice)).width, stackW = cols * TW + (cols - 1) * GAP;
-    var left = x - (stackW + 8 + numW) / 2, base = y + (tall * SIDE + TOP) / 2;
     ctx.globalAlpha = bright && !bright[id] ? 0.5 : 1;
-    // 底下的影子
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    ctx.beginPath(); ctx.ellipse(left + stackW / 2, base + 2, stackW / 2 + 5, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2.5;
-    for (var k = 0; k < a.dice; k++) {
-      var col = k < 4 ? 0 : 1, lv = k < 4 ? k : k - 4;
-      var dx = left + col * (TW + GAP), bottom = base - lv * SIDE;
-      var fresh = gain && gain[id] && k >= a.dice - gain[id];
-      ctx.fillStyle = fresh ? '#d79f00' : '#cdc5b4';                       // 側面
-      box(dx, bottom - SIDE - 7, TW, SIDE + 7, 5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = fresh ? '#ffd23e' : '#fffdf8';                       // 頂面
-      box(dx, bottom - SIDE - TOP, TW, TOP, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#15171c';
-      ctx.beginPath(); ctx.arc(dx + TW / 2, bottom - SIDE - TOP / 2, 3.5, 0, Math.PI * 2); ctx.fill();
-    }
-    var nx = left + stackW + 8;
-    ctx.strokeStyle = '#fffdf8'; ctx.lineWidth = 9; ctx.strokeText(String(a.dice), nx, y + 2);
-    ctx.fillStyle = '#15171c'; ctx.fillText(String(a.dice), nx, y + 2);
+    STYLES[style].draw(a, cx(a.mid) + offX, cy(a.mid) + offY, gain && gain[id] ? gain[id] : 0);
   });
   ctx.globalAlpha = 1;
 }
+
+/* ---------- 骰子的畫法(試用中:右上角「樣式」可以切換,之後只留一種) ---------- */
+
+var INK = '#15171c', PAPER = '#fffdf8', GOLD = '#ffd23e', GOLD_DARK = '#d79f00';
+var FONT = '800 44px "Segoe UI", sans-serif';
+var KEY_STYLE = 'dice.style';
+var style = +localStorage.getItem(KEY_STYLE) || 0;
+
+function box(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+}
+function mix(hex, to, t) {
+  var out = [];
+  for (var k = 0; k < 3; k++) out.push(Math.round(parseInt(hex.substr(1 + k * 2, 2), 16) * (1 - t) + to[k] * t));
+  return 'rgb(' + out.join(',') + ')';
+}
+function numWidth(n) { ctx.font = FONT; return ctx.measureText(String(n)).width; }
+function label(n, x, y, align, fill, halo) {
+  ctx.font = FONT; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (halo) { ctx.strokeStyle = halo; ctx.lineWidth = 9; ctx.strokeText(String(n), x, y); }
+  ctx.fillStyle = fill; ctx.fillText(String(n), x, y);
+}
+function shadow(x, y, rx) {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.beginPath(); ctx.ellipse(x, y, rx, 7, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+/* 方塊:從斜上方看,一顆疊一顆(一疊最多 4 顆,第 5 顆起疊第二疊) */
+function drawBlocks(a, x, y, fresh, topC, sideC, pip, numFill, numHalo) {
+  var TW = 34, TOP = 20, SIDE = 15, GAP = 4;
+  var cols = a.dice > 4 ? 2 : 1, tall = Math.min(a.dice, 4);
+  var stackW = cols * TW + (cols - 1) * GAP;
+  var left = x - (stackW + 8 + numWidth(a.dice)) / 2, base = y + (tall * SIDE + TOP) / 2;
+  shadow(left + stackW / 2, base + 2, stackW / 2 + 5);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  for (var k = 0; k < a.dice; k++) {
+    var col = k < 4 ? 0 : 1, lv = k < 4 ? k : k - 4;
+    var dx = left + col * (TW + GAP), bottom = base - lv * SIDE, isNew = k >= a.dice - fresh;
+    ctx.fillStyle = isNew ? GOLD_DARK : sideC;
+    box(dx, bottom - SIDE - 7, TW, SIDE + 7, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isNew ? GOLD : topC;
+    box(dx, bottom - SIDE - TOP, TW, TOP, 6); ctx.fill(); ctx.stroke();
+    if (pip) { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(dx + TW / 2, bottom - SIDE - TOP / 2, 3.5, 0, Math.PI * 2); ctx.fill(); }
+  }
+  label(a.dice, left + stackW + 8, y + 2, 'left', numFill, numHalo);
+}
+
+/* 圓幣:像一疊籌碼 */
+function drawCoins(a, x, y, fresh) {
+  var RX = 19, RY = 7, TH = 10, GAP = 6;
+  var cols = a.dice > 4 ? 2 : 1, tall = Math.min(a.dice, 4);
+  var stackW = cols * 2 * RX + (cols - 1) * GAP;
+  var left = x - (stackW + 8 + numWidth(a.dice)) / 2, base = y + (tall * TH + 2 * RY) / 2 - RY;
+  shadow(left + stackW / 2, base + 4, stackW / 2 + 4);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  for (var k = 0; k < a.dice; k++) {
+    var col = k < 4 ? 0 : 1, lv = k < 4 ? k : k - 4;
+    var mx = left + RX + col * (2 * RX + GAP), by = base - lv * TH, ty = by - TH, isNew = k >= a.dice - fresh;
+    ctx.fillStyle = isNew ? GOLD_DARK : '#cdc5b4';
+    ctx.beginPath();
+    ctx.moveTo(mx - RX, ty); ctx.lineTo(mx - RX, by);
+    ctx.ellipse(mx, by, RX, RY, 0, Math.PI, 0, true);
+    ctx.lineTo(mx + RX, ty); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isNew ? GOLD : PAPER;
+    ctx.beginPath(); ctx.ellipse(mx, ty, RX, RY, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  label(a.dice, left + stackW + 8, y + 2, 'left', INK, PAPER);
+}
+
+/* 骰面:一顆大骰子,點數就是骰子數(不另外寫數字) */
+var FACE = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8], [0, 2, 3, 4, 5, 6, 8], [0, 1, 2, 3, 5, 6, 7, 8]];
+function drawFace(a, x, y, fresh) {
+  var SZ = 64;
+  shadow(x, y + SZ / 2 + 3, SZ / 2);
+  ctx.fillStyle = fresh ? GOLD : PAPER; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  box(x - SZ / 2, y - SZ / 2, SZ, SZ, 13); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK;
+  FACE[a.dice].forEach(function (i) {
+    ctx.beginPath(); ctx.arc(x + (i % 3 - 1) * 19, y + (((i / 3) | 0) - 1) * 19, 5.5, 0, Math.PI * 2); ctx.fill();
+  });
+}
+
+/* 數字牌:只有一個大數字 */
+function drawBadge(a, x, y, fresh) {
+  var SZ = 60;
+  shadow(x, y + SZ / 2 + 3, SZ / 2);
+  ctx.fillStyle = fresh ? GOLD : PAPER; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  box(x - SZ / 2, y - SZ / 2, SZ, SZ, 13); ctx.fill(); ctx.stroke();
+  label(a.dice, x, y + 3, 'center', INK, null);
+}
+
+/* 能量條:8 格,有幾顆亮幾格,上面寫數字 */
+function drawBar(a, x, y, fresh) {
+  var SW = 11, SH = 18, G = 2, W = 8 * SW + 7 * G, x0 = x - W / 2, top = y + 12;
+  label(a.dice, x, y - 16, 'center', INK, PAPER);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  for (var i = 0; i < 8; i++) {
+    ctx.fillStyle = i < a.dice ? (i >= a.dice - fresh ? GOLD : PAPER) : 'rgba(0, 0, 0, 0.3)';
+    box(x0 + i * (SW + G), top, SW, SH, 3); ctx.fill(); ctx.stroke();
+  }
+}
+
+var STYLES = [
+  { name: '方塊', draw: function (a, x, y, f) { drawBlocks(a, x, y, f, PAPER, '#cdc5b4', true, INK, PAPER); } },
+  { name: '圓幣', draw: drawCoins },
+  { name: '骰面', draw: drawFace },
+  { name: '數字牌', draw: drawBadge },
+  { name: '能量條', draw: drawBar },
+  { name: '同色方塊', draw: function (a, x, y, f) {
+      var c = COLORS[a.owner];
+      drawBlocks(a, x, y, f, mix(c, [255, 255, 255], 0.62), mix(c, [0, 0, 0], 0.42), false, PAPER, INK);
+    } }
+];
+if (!STYLES[style]) style = 0;
+function showStyle() { document.getElementById('lnkStyle').textContent = '樣式:' + STYLES[style].name; }
 
 function el(tag, cls, text) {
   var e = document.createElement(tag);
@@ -793,6 +882,14 @@ document.getElementById('btnEnd').addEventListener('click', function () {
 });
 document.getElementById('lnkNew').addEventListener('click', function (e) { e.preventDefault(); showSetup(); });
 document.getElementById('btnStart').addEventListener('click', newGame);
+document.getElementById('lnkStyle').addEventListener('click', function (e) {
+  e.preventDefault();
+  style = (style + 1) % STYLES.length;
+  localStorage.setItem(KEY_STYLE, style);
+  showStyle();
+  if (S) draw();
+});
+showStyle();
 
 (function () {
   var seg = document.getElementById('segN');
