@@ -586,7 +586,10 @@ function faded(hex) {
 function draw() {
   ctx.clearRect(0, 0, board.width, board.height);
   var bright = null;
-  if (sel >= 0) {
+  if (busy && !gain && S.last) {
+    // 擲骰視窗開著的時候,只有交戰的兩區是亮的
+    bright = {}; bright[S.last.f] = true; bright[S.last.t] = true;
+  } else if (sel >= 0) {
     bright = {}; bright[sel] = true;
     S.areas[sel].adj.forEach(function (t) { if (S.areas[t].owner !== 0) bright[t] = true; });
   }
