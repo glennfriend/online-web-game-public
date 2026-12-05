@@ -139,16 +139,11 @@
   #offer .card { display: block; width: 100%; padding: 12px 14px; margin-bottom: 8px; }
   #offer .card strong { font-size: 17px; }
   #offer .card span.d { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
-  #offer .card span.dbg { display: block; margin-top: 4px; font-size: 12px; color: var(--accent); font-family: Consolas, monospace; }
 
   details { font-size: 14px; color: var(--muted); line-height: 1.7; margin-bottom: 8px; }
   details summary { cursor: pointer; color: var(--ink); }
   details ul { margin: 6px 0 10px; padding-left: 20px; }
   details b { color: var(--ink); }
-  #dbg {
-    margin: 6px 0 0; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; background: var(--panel);
-    font: 12px/1.6 Consolas, "Microsoft JhengHei", monospace; white-space: pre-wrap; color: var(--ink);
-  }
 </style>
 </head>
 <body>
@@ -156,10 +151,7 @@
   <header>
     <h1>消珠RL</h1>
     <nav>
-      <a href="#" id="lnkWin">測試:過關</a>
-      <a href="#" id="lnkDraw">測試:抽卡</a>
-      <a href="#" id="lnkCd">測試:冷卻歸零</a>
-      <a href="#" id="lnkDead">測試:無步可走</a>
+      <a href="#" id="lnkWin">直接過關</a>
       <a href="#" id="lnkNew">重新開始</a>
     </nav>
   </header>
@@ -179,11 +171,6 @@
   <div id="board" aria-label="遊戲版面"></div>
   <div id="status" role="status" aria-live="polite"></div>
   <div id="hand"></div>
-
-  <details open>
-    <summary>除錯資訊</summary>
-    <pre id="dbg"></pre>
-  </details>
 
   <details>
     <summary>玩法與計分</summary>
@@ -513,7 +500,6 @@
       row.appendChild(t); row.appendChild(pr);
       box.appendChild(row);
     });
-    debug();
   }
   function reached(n) {
     if (n <= bestLevel) return;
@@ -554,42 +540,6 @@
       };
       document.getElementById('end').hidden = false;
     });
-  }
-
-  /* ---------- 除錯資訊 ---------- */
-  function debug() {
-    var L = [], i;
-    L.push('【關卡】第 ' + level + ' / ' + LEVELS_N + ' 關,剩 ' + turns + ' 回合(每關 ' + TURNS + ' 回合);分數 ' + score + ',共走 ' + moves + ' 回合');
-    conds().forEach(function (c) {
-      L.push('  ' + (c.type === 'max' ? (c.got > c.n ? '✗' : '○') : (c.got >= c.n ? '✓' : '…')) + ' ' + condText(c) + ':' + c.got + ' / ' + c.n);
-    });
-    L.push('  這次行動已消除:' + act.map(function (n, k) { return KINDS[k] + ' ' + n; }).join(' ') + '(「單次消除」看這個)');
-    L.push('【全部關卡】(顏色每局隨機)');
-    levels.forEach(function (cs, n) {
-      L.push('  ' + (n + 1 < level ? '✓' : n + 1 === level ? '▶' : ' ') + ' ' + (n + 1) + '. ' + levelText(cs));
-    });
-    L.push('【卡片】三選一出現過 ' + drawn + ' 次,手上 ' + hand.length + ' 張');
-    L.push('【召喚】' + (forced && forced.left > 0 ? '接下來 ' + forced.left + ' 顆固定是「' + KINDS[forced.k] + '」' : '無'));
-    L.push('【落下機率】' + fallProbs().map(function (p, k) { return KINDS[k] + ' ' + pct(p); }).join(' '));
-    var po = pool(), W = po.reduce(function (s, x) { return s + x.w; }, 0);
-    L.push('【抽卡權重】新卡 ' + CARD_W[0] + '、Lv1→2 ' + CARD_W[1] + '、Lv2→3 ' + CARD_W[2] + '、Lv3→4 ' + CARD_W[3] + '、Lv4→5 ' + CARD_W[4] +
-      '(卡片一定從 Lv1 開始,一次升一級)');
-    L.push('  下次三選一,每一格抽到各卡的機率(總權重 ' + W + '):');
-    if (!po.length) L.push('  沒有可以出的卡片了');
-    po.forEach(function (x) {
-      L.push('  ' + x.card.name + ' ' + (x.lv === 1 ? '新卡 Lv1' : 'Lv' + (x.lv - 1) + '→' + x.lv) + ':' + pct(x.w / W));
-    });
-    L.push('【手牌】' + (hand.length ? '主動卡冷卻 ' + COOLDOWN + ' 回合' : '(沒有)'));
-    hand.forEach(function (h) {
-      var c = h.card;
-      L.push('  ' + c.name + ' Lv' + h.lv + ' | ' + (c.passive ? (h.off ? '被動,已關閉(沒有效果)' : '被動,啟用中') : h.cd > 0 ? '冷卻中,還要 ' + h.cd + ' 回合' : '可以用'));
-      L.push('    現在:' + c.desc(c.vals[h.lv - 1]));
-      L.push('    ' + (h.lv < 5 ? '下一級 Lv' + (h.lv + 1) + ':' + c.desc(c.vals[h.lv]) : '已經是最高級'));
-    });
-    L.push('【最近紀錄】');
-    if (!log.length) L.push('  (還沒有)');
-    log.forEach(function (t) { L.push('  ' + t); });
-    document.getElementById('dbg').textContent = L.join('\n');
   }
 
   /* ---------- 消除、落下、連鎖 ---------- */
@@ -889,14 +839,11 @@
       offerList.innerHTML = '';
       picks.forEach(function (pk) {
         var card = pk.card, h = owned(card.id), b = cardButton(card, pk.lv);
-        var d = document.createElement('span'), g = document.createElement('span');
+        var d = document.createElement('span');
         d.className = 'd';
         d.textContent = (h ? '升級 Lv' + h.lv + ' → Lv' + pk.lv + ':' : '新卡片:') + card.desc(card.vals[pk.lv - 1]) +
           (card.passive ? '' : '(冷卻 ' + COOLDOWN + ' 回合)');
-        g.className = 'dbg';
-        g.textContent = (h ? 'Lv' + h.lv + '→' + pk.lv : '新卡') + ' 權重 ' + pk.w + ' / 總權重 ' + W0 +
-          ',每一格抽到這張的機率 ' + pct(pk.w / W0);
-        b.appendChild(d); b.appendChild(g);
+        b.appendChild(d);
         b.addEventListener('click', function () {
           offerEl.hidden = true;
           if (h) { note('升級:' + card.name + ' Lv' + h.lv + ' → Lv' + pk.lv); h.lv = pk.lv; }
@@ -969,32 +916,10 @@
     ev.preventDefault();
     if (busy) return;
     busy = true; disarm();
-    note('(測試:直接過關)');
+    note('(直接過關)');
     await levelClear();
     busy = false;
   });
-  document.getElementById('lnkDraw').addEventListener('click', async function (ev) {
-    ev.preventDefault();
-    if (busy) return;
-    busy = true; disarm();
-    await offerOnce('測試:抽卡');
-    busy = false;
-  });
-  document.getElementById('lnkDead').addEventListener('click', async function (ev) {
-    ev.preventDefault();
-    if (busy) return;
-    busy = true; disarm();
-    await reshuffle();
-    hud();
-    busy = false;
-  });
-  document.getElementById('lnkCd').addEventListener('click', function (ev) {
-    ev.preventDefault();
-    if (busy) return;
-    hand.forEach(function (h) { h.cd = 0; });
-    renderHand(); hud();
-  });
-
   document.querySelector('.cdN').textContent = COOLDOWN;
   document.querySelector('.lvN').textContent = LEVELS_N;
   document.querySelector('.tnN').textContent = TURNS;
