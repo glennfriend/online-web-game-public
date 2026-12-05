@@ -303,7 +303,7 @@
   /* ---------- 卡片 ---------- */
   var CARDS = {
     autopsy:   { name: '驗屍',   desc: '我軍和敵棋交手陣亡時(不管誰撞誰),顯示對方那顆棋是什麼,之後一直看得到。' },
-    scout:     { name: '偵察',   desc: '開戰時,每個敵人隨機亮出 3 顆棋。' },
+    scout:     { name: '偵察',   desc: '開戰時,每個敵人隨機亮出 5 顆棋。' },
     spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令。' },
     sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
     reinforce: { name: '援軍',   desc: '開戰時,我方中央行營多一顆軍長。' },
@@ -682,7 +682,7 @@
         if ((has('spy') && t === 9) || (has('sweeper') && t === J.MINE)) seen[state.board[q].id] = 1;
       });
       if (has('scout')) {
-        shuffled(mine.filter(function (q) { return !seen[state.board[q].id]; })).slice(0, 3).forEach(function (q) { seen[state.board[q].id] = 1; });
+        shuffled(mine.filter(function (q) { return !seen[state.board[q].id]; })).slice(0, 5).forEach(function (q) { seen[state.board[q].id] = 1; });
       }
     });
     if (has('promote')) {
