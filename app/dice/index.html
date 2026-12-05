@@ -56,7 +56,13 @@
 
   #board { display: block; width: 100%; touch-action: manipulation; cursor: pointer; }
 
-  #status { min-height: 22px; margin: 6px 0 4px; font-size: 14px; text-align: center; }
+  #status { min-height: 26px; margin: 6px 0 4px; font-size: 14px; line-height: 26px; text-align: center; }
+  /* 補骰子:先把要補的骰子排在這裡,再一顆一顆發到地圖上 */
+  #status .supply { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  #status .supply .who { flex: none; color: #fff; border-radius: 6px; padding: 0 8px; line-height: 24px; }
+  #status .supply b { flex: none; min-width: 34px; font-size: 20px; font-variant-numeric: tabular-nums; }
+  #status .tray { display: flex; flex-wrap: wrap; gap: 3px; max-width: 232px; }
+  #status .tray i { width: 16px; height: 16px; background: #ffd23e; border: 2px solid #15171c; border-radius: 3px; }
   /* 進攻時跳在地圖中間的擲骰視窗 */
   #wrap { position: relative; }
   #pop[hidden] { display: none; }
@@ -138,7 +144,7 @@
       <li>輪到你時:先點自己的一區(至少要 2 顆骰子),再點相鄰的敵方區域就會進攻。一回合可以進攻任意多次。</li>
       <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和,雙方的骰子會一對一對停下來(點一下視窗可以跳過動畫)。電腦互打不跳視窗。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
       <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
-      <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。新補的骰子會一顆一顆放上去,用黃色標出來。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
+      <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。地圖下方會先排出這次要補的骰子,再一顆一顆發到地圖上,用黃色標出來。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
       <li>你永遠第一個出手,電腦之間的順序隨機。上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
       <li>按「新遊戲」可以重選人數(2 ~ 6 人)再開一局。</li>
     </ul>
@@ -162,6 +168,7 @@ var timer = null;      // 電腦行動的計時器
 var busy = false;      // 擲骰視窗還開著,先不能操作
 var popT = null, popIv = null, popSkip = null;
 var gain = null;       // 補骰子動畫中:各區這次新補了幾顆(畫成黃色)
+var gainLeft = 0;      // 還沒發出去的顆數
 var coin = {};
 var wantN = +localStorage.getItem(KEY_N) || 4;
 var offX = 0, offY = 0;
@@ -441,7 +448,7 @@ function endTurn() {
   if (S.stock[p] > MAXSTOCK) S.stock[p] = MAXSTOCK;
   S.note = NAMES[p] + ' 補了 ' + g + ' 顆骰子';
   S.last = null; sel = -1;
-  busy = true; gain = {};
+  busy = true; gain = {}; gainLeft = plan.length;
   render();
   var stepMs = Math.min(130, 1800 / Math.max(1, plan.length));
   function finish() {
@@ -453,10 +460,14 @@ function endTurn() {
     if (!plan.length) { timer = setTimeout(finish, 550); return; }      // 放完後停一下,看清楚補在哪裡
     var id = plan.shift();
     S.areas[id].dice++; gain[id] = (gain[id] || 0) + 1;
+    gainLeft--;
+    var tray = document.querySelector('#status .tray'), cnt = document.querySelector('#status .supply b');
+    if (tray && tray.lastChild) tray.removeChild(tray.lastChild);
+    if (cnt) cnt.textContent = '×' + gainLeft;
     draw();
     timer = setTimeout(step, stepMs);
   }
-  timer = setTimeout(step, 250);
+  timer = setTimeout(step, 800);          // 先停一下,看清楚這次要補幾顆
 }
 
 /* ---------- 電腦 ---------- */
@@ -622,6 +633,15 @@ function render() {
   else if (sel >= 0) text = '點相鄰的敵方區域進攻(亮著的區域)';
   else text = (S.note ? S.note + '。' : '') + '輪到你:點自己至少有 2 顆骰子的區域';
   status.textContent = text;
+  if (gain && !S.over) {
+    var sup = el('div', 'supply'), who = el('span', 'who', NAMES[cur()] + ' 補'), tray = el('span', 'tray');
+    who.style.background = COLORS[cur()];
+    for (var k = 0; k < gainLeft; k++) tray.appendChild(el('i'));
+    sup.appendChild(who); sup.appendChild(el('b', '', '×' + gainLeft)); sup.appendChild(tray);
+    if (S.stock[cur()] > 0) sup.appendChild(el('small', '', '存 ' + S.stock[cur()]));
+    status.textContent = '';
+    status.appendChild(sup);
+  }
 
   var btn = document.getElementById('btnEnd');
   btn.disabled = busy || (!S.over && cur() !== 0);
