@@ -736,7 +736,7 @@ function render() {
   else text = S.note || '';      // 平常是空的,只有點了不能進攻的區域時才提示
   status.textContent = text;
   if (gain && !S.over) {
-    var sup = el('div', 'supply'), who = el('span', 'who', nameOf(cur()) + ' 補'), tray = el('span', 'tray');
+    var sup = el('div', 'supply'), who = el('span', 'who', '增援'), tray = el('span', 'tray');
     who.style.background = COLORS[cur()];
     for (var k = 0; k < gainLeft; k++) tray.appendChild(el('i'));
     sup.appendChild(who); sup.appendChild(el('b', '', '×' + gainLeft)); sup.appendChild(tray);
