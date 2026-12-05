@@ -378,11 +378,14 @@
       if (a.armor && ev.result === 'lose') { a.armor--; ev.armor = true; ev.result = 'bounce'; }
       else if (a.armor && ev.result === 'tie') { a.armor--; ev.armor = true; ev.result = 'win'; }
       else if (d.armor && ev.result === 'tie') { d.armor--; ev.armor = true; ev.result = 'lose'; }
+      else if (d.armor && ev.result === 'flag') { d.armor--; ev.armor = true; ev.result = 'guard'; }   // 護旗:來奪旗的棋陣亡,軍旗還在
       state.quiet = 0;
       if (d.type === MINE && (ev.result === 'win' || ev.result === 'tie')) state.minesGone[d.side]++;
       if (ev.result !== 'bounce') board[from] = null;
       if (ev.result === 'bounce') {
         /* 兩顆棋都留在原地 */
+      } else if (ev.result === 'guard') {
+        if (a.type === 9) ev.commanderDied.push(a.side);
       } else if (ev.result === 'win' || ev.result === 'flag') {
         board[to] = a;
         a.survived = true;
