@@ -129,7 +129,7 @@
     <ul>
       <li>地圖分成很多區域,每區有 1 ~ 8 顆骰子。你是藍色,目標是占領全部區域。</li>
       <li>輪到你時:先點自己的一區(至少要 2 顆骰子),再點相鄰的敵方區域就會進攻。一回合可以進攻任意多次。</li>
-      <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和,骰子會一顆一顆停下來(點一下視窗可以跳過動畫)。電腦互打不跳視窗。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
+      <li>進攻:中間會跳出視窗,雙方把該區全部骰子擲出比總和,雙方的骰子會一對一對停下來(點一下視窗可以跳過動畫)。電腦互打不跳視窗。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
       <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
       <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
       <li>上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
@@ -369,17 +369,18 @@ function popRow(p, n) {
   return row;
 }
 
-/* 骰子全部先搖,然後一顆一顆停下來(先進攻方、再守方),總和跟著往上加 */
+/* 骰子全部先搖,然後雙方的第 1 顆一起停、再第 2 顆一起停…,總和跟著往上加 */
 function showBattle(L, done) {
   var pop = document.getElementById('pop');
   var rowA = popRow(L.a, L.ra.length), rowD = popRow(L.d, L.rd.length), verdict = el('div', 'verdict', '');
-  var firstMs = fast ? 250 : 500, stepMs = fast ? 110 : 230, holdMs = fast ? 700 : 1200;
-  var all = L.ra.concat(L.rd), shown = 0, sa = 0, sd = 0;
+  var firstMs = fast ? 250 : 500, stepMs = fast ? 160 : 320, holdMs = fast ? 700 : 1200;
+  var shown = 0, rounds = Math.max(L.ra.length, L.rd.length), sa = 0, sd = 0;
   pop.textContent = '';
   pop.appendChild(rowA); pop.appendChild(rowD); pop.appendChild(verdict);
   pop.className = ''; pop.hidden = false;
-  var dice = pop.querySelectorAll('.die');
+  var dice = pop.querySelectorAll('.die'), dA = rowA.querySelectorAll('.die'), dD = rowD.querySelectorAll('.die');
   for (var i = 0; i < dice.length; i++) dice[i].classList.add('roll');
+  function stop(die, v) { die.classList.remove('roll'); die.classList.add('stop'); die.dataset.v = v; }
 
   function finish() {
     clearTimeout(popT); clearInterval(popIv); popT = popIv = popSkip = null;
@@ -387,11 +388,8 @@ function showBattle(L, done) {
     done();
   }
   function stopOne() {
-    var v = all[shown], die = dice[shown];
-    die.classList.remove('roll'); die.classList.add('stop');
-    die.dataset.v = v;
-    if (shown < L.ra.length) { sa += v; rowA.lastChild.textContent = sa; }
-    else { sd += v; rowD.lastChild.textContent = sd; }
+    if (shown < L.ra.length) { stop(dA[shown], L.ra[shown]); sa += L.ra[shown]; rowA.lastChild.textContent = sa; }
+    if (shown < L.rd.length) { stop(dD[shown], L.rd[shown]); sd += L.rd[shown]; rowD.lastChild.textContent = sd; }
     shown++;
   }
   function result() {
@@ -405,17 +403,17 @@ function showBattle(L, done) {
   }
   function step() {
     stopOne();
-    if (shown < all.length) popT = setTimeout(step, stepMs);
+    if (shown < rounds) popT = setTimeout(step, stepMs);
     else popT = setTimeout(result, stepMs);
   }
   // 點一下:剩下的骰子一次停下來,直接看結果
   popSkip = function () {
     clearTimeout(popT);
-    while (shown < all.length) stopOne();
+    while (shown < rounds) stopOne();
     result();
   };
   popIv = setInterval(function () {
-    for (var i = shown; i < dice.length; i++) dice[i].dataset.v = 1 + rnd(6);
+    for (var i = 0; i < dice.length; i++) if (dice[i].classList.contains('roll')) dice[i].dataset.v = 1 + rnd(6);
   }, 70);
   popT = setTimeout(step, firstMs);
 }
