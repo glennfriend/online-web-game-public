@@ -269,7 +269,7 @@
     <h2>規則</h2>
     <ul>
       <li><strong>一個人打全部</strong>:你是淺色棋,其他顏色都是敵人,而且他們是同一隊。一共五關:第一、二關一對一(兩人軍棋的棋盤),第三、四關一對二,第五關一對三(四人軍棋的直線棋盤)。一對一和一對二各打兩次,第二次的電腦比較強。輸一關就要從第一關重來。</li>
-      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打最後一關時手上有五張。卡片有兩種:間諜、探雷、鐵甲、護旗、驗屍、老兵拿到就自動生效;偵察、裁軍、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。</li>
+      <li><strong>卡片</strong>:每一關開始前,從三張隨機的卡片裡選一張。選到的卡片會一直帶著,所以打最後一關時手上有五張。卡片有兩種:間諜、探雷、鐵甲、護旗、驗屍、老兵拿到就自動生效;偵察、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。</li>
       <li><strong>目標</strong>:奪下每一個敵人的軍旗。軍旗被奪(或輪到時沒有棋能動)的那一家出局,棋子全部拿掉。你的軍旗被奪就輸了。</li>
       <li><strong>布陣</strong>:每一關開始前可以重新排自己的 25 顆棋。點兩顆棋交換位置。軍旗只能放大本營,地雷只能放最後兩排,炸彈不能放第一排,行營(圓圈)一開始要空著。</li>
       <li><strong>大小</strong>:司令 &gt; 軍長 &gt; 師長 &gt; 旅長 &gt; 團長 &gt; 營長 &gt; 連長 &gt; 排長 &gt; 工兵。大吃小,一樣大同歸於盡。</li>
@@ -279,7 +279,7 @@
       <li><strong>筆記</strong>:交手後推得出來的事會記在那顆敵棋上。淡淡的圖示加「+」表示「至少是這個等級」,「?」表示也可能是地雷。卡片亮出來的棋會直接顯示。點敵棋可以看文字說明。</li>
       <li>司令陣亡時,那一家的軍旗會亮出來。連續很久沒有交手算和局,這一關重打。</li>
       <li>進度會自動存起來,關掉再打開可以接著玩。</li>
-      <li>版本:2026-12-05c(五關、十四張卡片)。如果這裡的日期比較舊,把分頁關掉重新開一次。</li>
+      <li>版本:2026-12-05d(五關、十三張卡片)。如果這裡的日期比較舊,把分頁關掉重新開一次。</li>
       <li style="margin-bottom:1.6em"><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示所有棋子。</li>
     </ul>
   </details>
@@ -314,7 +314,6 @@
     spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令。' },
     sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
     reinforce: { name: '援軍',   desc: '每關一次,輪到你時按下:我方空著的行營多一顆軍長(中央優先)。', uses: 1 },
-    disarm:    { name: '裁軍',   desc: '每關一次,輪到你時按下:每個敵人隨機少 3 顆棋(司令、地雷、軍旗除外)。', uses: 1 },
     armor:     { name: '鐵甲',   desc: '每關一次,我方司令該陣亡時不會死:撞到地雷退回原位;碰到炸彈或對方司令,只有對方陣亡。' },
     promote:   { name: '晉升',   desc: '每關一次,輪到你時按下:我方隨機 3 顆棋(排長、連長、營長、團長)升一級。', uses: 1 },
     guard:     { name: '護旗',   desc: '每關一次,我方軍旗被奪時不會輸:來奪旗的那顆敵棋陣亡,軍旗還在。' },
@@ -490,12 +489,6 @@
         shuffled(piecesOf(s).filter(function (q) { return !seen[state.board[q].id] && !state.board[q].revealed; })).slice(0, 5).forEach(function (q) { seen[state.board[q].id] = 1; n++; });
       });
       return '亮出了 ' + n + ' 顆敵棋。';
-    }
-    if (id === 'disarm') {
-      foes.forEach(function (s) {
-        shuffled(piecesOf(s).filter(function (q) { var t = state.board[q].type; return t <= 8 || t === J.BOMB; })).slice(0, 3).forEach(function (q) { state.board[q] = null; n++; });
-      });
-      return '拿掉了 ' + n + ' 顆敵棋。';
     }
     if (id === 'promote') {
       var names = [];
@@ -1007,7 +1000,8 @@
     var g;
     try { g = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { return false; }
     var r = g && g.run;
-    if (!r || !(r.level >= 1 && r.level <= LAST) || !Array.isArray(r.cards) || r.cards.some(function (id) { return !CARDS[id]; })) return false;
+    if (!r || !(r.level >= 1 && r.level <= LAST) || !Array.isArray(r.cards)) return false;
+    r.cards = r.cards.filter(function (id) { return !!CARDS[id]; });
     if (r.offer && (!Array.isArray(r.offer) || r.offer.some(function (id) { return !CARDS[id]; }))) r.offer = null;
     r.uses = r.uses || {};
     run = r;
