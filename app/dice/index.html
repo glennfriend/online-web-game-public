@@ -119,11 +119,11 @@
 <script>
 'use strict';
 
-var COLS = 18, ROWS = 22, CELLS = COLS * ROWS;
+var COLS = 24, ROWS = 30, CELLS = COLS * ROWS;
 var MAXD = 8, MAXSTOCK = 64;
 var COLORS = ['#2f6fde', '#d8452f', '#2e9b5b', '#9b4fc4', '#e08a1a', '#16a3a8'];
 var NAMES = ['你', '紅', '綠', '紫', '橘', '青'];
-var KEY = 'dice.state', KEY_N = 'dice.players', KEY_FAST = 'dice.fast';
+var KEY = 'dice.state2', KEY_N = 'dice.players', KEY_FAST = 'dice.fast';
 
 var W = 1080, HW = W / (COLS + 0.5), SIZE = HW / Math.sqrt(3);
 
@@ -181,24 +181,46 @@ function genMap(count) {
         seed = pick(opts);
       }
       first = false;
-      var id = areas.length, cells = [seed], front = [], want = 8 + rnd(6);
+      var id = areas.length, cells = [seed], want = 13 + rnd(8);
       cellArea[seed] = id;
-      var grow = function (c) {
-        for (var k = 0; k < 6; k++) { var m = nb(c, k); if (m >= 0 && cellArea[m] === -1) front.push(m); }
-      };
-      grow(seed);
-      while (cells.length < want && front.length) {
-        var k = rnd(front.length), c = front[k];
-        front.splice(k, 1);
-        if (cellArea[c] !== -1) continue;
-        cellArea[c] = id; cells.push(c); grow(c);
+      // 每次挑「貼著這一區最多邊」的空格長出去,形狀才會圓整、不會長出細長的觸手
+      while (cells.length < want) {
+        var score = {}, top = 0, tops = [];
+        cells.forEach(function (c) {
+          for (var k = 0; k < 6; k++) {
+            var m = nb(c, k);
+            if (m >= 0 && cellArea[m] === -1) score[m] = (score[m] || 0) + 1;
+          }
+        });
+        Object.keys(score).forEach(function (m) {
+          var v = score[m] + Math.random() * 0.9;
+          if (v > top + 0.45) { top = v; tops = [+m]; }
+          else if (v > top - 0.45) tops.push(+m);
+        });
+        if (!tops.length) break;
+        var c = pick(tops);
+        cellArea[c] = id; cells.push(c);
       }
-      if (cells.length < 5) { cells.forEach(function (c) { cellArea[c] = -2; }); continue; }   // 太小不好點,丟掉
+      if (cells.length < 9) { cells.forEach(function (c) { cellArea[c] = -2; }); continue; }   // 太小不好點,丟掉
       areas.push({ cells: cells, owner: 0, dice: 1, adj: [], mid: seed });
     }
     if (areas.length !== count) continue;
 
     for (i = 0; i < CELLS; i++) if (cellArea[i] < 0) cellArea[i] = -1;
+    // 被區域包住的小洞填起來,併進旁邊最多的那一區
+    for (var pass = 0; pass < 3; pass++) {
+      for (i = 0; i < CELLS; i++) {
+        if (cellArea[i] !== -1) continue;
+        var near = {}, cnt = 0, bestA = -1;
+        for (d = 0; d < 6; d++) {
+          n = nb(i, d);
+          if (n >= 0 && cellArea[n] >= 0) { cnt++; near[cellArea[n]] = (near[cellArea[n]] || 0) + 1; }
+        }
+        if (cnt < 5) continue;
+        Object.keys(near).forEach(function (a) { if (bestA < 0 || near[a] > near[bestA]) bestA = +a; });
+        cellArea[i] = bestA; areas[bestA].cells.push(i);
+      }
+    }
     areas.forEach(function (a, id) {
       var sx = 0, sy = 0, best = 1e9;
       a.cells.forEach(function (c) {
@@ -410,28 +432,33 @@ function draw() {
     a.cells.forEach(function (c) { hexPath(c); ctx.fill(); ctx.stroke(); });
   });
   ctx.globalAlpha = 1;
-  S.areas.forEach(function (a, id) { outline(id, '#15171c', 5); });
+  S.areas.forEach(function (a, id) { outline(id, '#15171c', 7); });
   if (S.last) { outline(S.last.f, '#ffffff', 5); outline(S.last.t, '#ffffff', 5); }
   if (sel >= 0) outline(sel, '#ffffff', 9);
 
   // 骰子數
-  var s = SIZE * 1.75;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = '700 ' + Math.round(SIZE * 1.4) + 'px "Segoe UI", sans-serif';
+  // 骰子:一顆一顆疊起來(一疊最多 4 顆,第 5 顆起疊第二疊),旁邊再寫數字
+  var T = 30, STEP = 24;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = '800 44px "Segoe UI", sans-serif';
+  ctx.lineJoin = 'round';
   S.areas.forEach(function (a, id) {
-    var x = cx(a.mid) + offX, y = cy(a.mid) + offY, r = s * 0.24;
-    ctx.globalAlpha = bright && !bright[id] ? 0.55 : 1;
-    ctx.beginPath();
-    ctx.moveTo(x - s / 2 + r, y - s / 2);
-    ctx.arcTo(x + s / 2, y - s / 2, x + s / 2, y + s / 2, r);
-    ctx.arcTo(x + s / 2, y + s / 2, x - s / 2, y + s / 2, r);
-    ctx.arcTo(x - s / 2, y + s / 2, x - s / 2, y - s / 2, r);
-    ctx.arcTo(x - s / 2, y - s / 2, x + s / 2, y - s / 2, r);
-    ctx.closePath();
-    ctx.fillStyle = '#fffdf8'; ctx.fill();
-    ctx.strokeStyle = '#15171c'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = '#15171c';
-    ctx.fillText(String(a.dice), x, y + SIZE * 0.08);
+    var x = cx(a.mid) + offX, y = cy(a.mid) + offY;
+    var cols = a.dice > 4 ? 2 : 1, tall = Math.min(a.dice, 4);
+    var numW = ctx.measureText(String(a.dice)).width;
+    var left = x - (cols * T + 6 + numW) / 2, base = y + ((tall - 1) * STEP + T) / 2;
+    ctx.globalAlpha = bright && !bright[id] ? 0.5 : 1;
+    for (var k = 0; k < a.dice; k++) {
+      var col = k < 4 ? 0 : 1, lv = k < 4 ? k : k - 4;
+      var dx = left + col * T, dy = base - T - lv * STEP;
+      ctx.fillStyle = '#fffdf8'; ctx.strokeStyle = '#15171c'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.rect(dx, dy, T, T); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#15171c';
+      ctx.beginPath(); ctx.arc(dx + T / 2, dy + T / 2, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    var nx = left + cols * T + 6;
+    ctx.strokeStyle = '#fffdf8'; ctx.lineWidth = 9; ctx.strokeText(String(a.dice), nx, y + 2);
+    ctx.fillStyle = '#15171c'; ctx.fillText(String(a.dice), nx, y + 2);
   });
   ctx.globalAlpha = 1;
 }
