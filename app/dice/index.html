@@ -373,7 +373,7 @@ function popRow(p, n) {
 function showBattle(L, done) {
   var pop = document.getElementById('pop');
   var rowA = popRow(L.a, L.ra.length), rowD = popRow(L.d, L.rd.length), verdict = el('div', 'verdict', '');
-  var firstMs = fast ? 250 : 500, stepMs = fast ? 160 : 320, holdMs = fast ? 700 : 1200;
+  var firstMs = fast ? 300 : 600, stepMs = fast ? 210 : 420, holdMs = fast ? 700 : 1200;
   var shown = 0, rounds = Math.max(L.ra.length, L.rd.length), sa = 0, sd = 0;
   pop.textContent = '';
   pop.appendChild(rowA); pop.appendChild(rowD); pop.appendChild(verdict);
