@@ -700,7 +700,7 @@ function darkOf(a, t) { return mix(COLORS[a.owner], [0, 0, 0], t); }
 
 /* 方塊:從斜上方看,一顆疊一顆。o.tall = 一疊最多幾顆(超過就疊第二疊),o.side = 每顆側面的高度 */
 function drawBlocks(a, x, y, fresh, o) {
-  var TW = 34, TOP = 20, SIDE = o.side, GAP = 4, MAX = o.tall;
+  var TW = 34, TOP = 9, SIDE = o.side, GAP = 4, MAX = o.tall;      // 頂面要比側面薄,不然會被看成多一顆
   var cols = a.dice > MAX ? 2 : 1, tall = Math.min(a.dice, MAX);
   var stackW = cols * TW + (cols - 1) * GAP;
   var left = x - (stackW + 8 + numWidth(a.dice)) / 2, base = y + (tall * SIDE + TOP) / 2;
@@ -710,9 +710,9 @@ function drawBlocks(a, x, y, fresh, o) {
     var col = k < MAX ? 0 : 1, lv = k < MAX ? k : k - MAX;
     var dx = left + col * (TW + GAP), bottom = base - lv * SIDE, isNew = k >= a.dice - fresh;
     ctx.fillStyle = isNew ? GOLD_DARK : o.sideC;
-    box(dx, bottom - SIDE - 7, TW, SIDE + 7, 5); ctx.fill(); ctx.stroke();
+    box(dx, bottom - SIDE - TOP, TW, SIDE + TOP, 5); ctx.fill(); ctx.stroke();
     ctx.fillStyle = isNew ? GOLD : o.topC;
-    box(dx, bottom - SIDE - TOP, TW, TOP, 6); ctx.fill(); ctx.stroke();
+    box(dx, bottom - SIDE - TOP, TW, TOP, 4); ctx.fill(); ctx.stroke();
   }
   label(a.dice, left + stackW + 8, y + 2, 'left', PAPER, INK);
 }
@@ -758,13 +758,13 @@ function drawFace(a, x, y, fresh, topC, sideC, pipC) {
 
 var STYLES = [
   { name: '同色方塊', draw: function (a, x, y, f) {
-      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.62), sideC: darkOf(a, 0.42), tall: 4, side: 15 });
+      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.62), sideC: darkOf(a, 0.42), tall: 4, side: 17 });
     } },
   { name: '同色亮面', draw: function (a, x, y, f) {      // 頂面接近白色,對比比較強
-      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.9), sideC: darkOf(a, 0.3), tall: 4, side: 15 });
+      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.9), sideC: darkOf(a, 0.3), tall: 4, side: 17 });
     } },
   { name: '同色高塔', draw: function (a, x, y, f) {      // 只疊一疊,越多越高
-      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.62), sideC: darkOf(a, 0.42), tall: 8, side: 9 });
+      drawBlocks(a, x, y, f, { topC: lightOf(a, 0.62), sideC: darkOf(a, 0.42), tall: 8, side: 10 });
     } },
   { name: '同色圓幣', draw: function (a, x, y, f) { drawCoins(a, x, y, f, lightOf(a, 0.62), darkOf(a, 0.42)); } },
   { name: '同色骰面', draw: function (a, x, y, f) { drawFace(a, x, y, f, lightOf(a, 0.8), darkOf(a, 0.42), darkOf(a, 0.55)); } }
