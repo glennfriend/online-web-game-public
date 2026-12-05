@@ -58,10 +58,10 @@
 
   #status { min-height: 26px; margin: 6px 0 4px; font-size: 14px; line-height: 26px; text-align: center; }
   /* 補骰子:先把要補的骰子排在這裡,再一顆一顆發到地圖上 */
-  #status .supply { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  #status .supply { display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding-left: 4px; }
   #status .supply .who { flex: none; color: #fff; border-radius: 6px; padding: 0 8px; line-height: 24px; }
-  #status .supply b { flex: none; min-width: 34px; font-size: 20px; font-variant-numeric: tabular-nums; }
-  #status .tray { display: flex; flex-wrap: wrap; gap: 3px; max-width: 232px; }
+  #status .supply b { flex: none; min-width: 42px; text-align: left; font-size: 20px; font-variant-numeric: tabular-nums; }
+  #status .tray { display: flex; flex-wrap: wrap; gap: 3px; flex: 1; min-width: 0; }
   #status .tray i { width: 16px; height: 16px; background: #ffd23e; border: 2px solid #15171c; border-radius: 3px; }
   /* 進攻時跳在地圖中間的擲骰視窗 */
   #wrap { position: relative; }
