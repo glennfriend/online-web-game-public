@@ -75,7 +75,7 @@
   @keyframes popin { from { transform: translate(-50%, -50%) scale(0.8); opacity: 0; } }
   #pop .side { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 10px; transition: opacity 0.2s; }
   #pop .side + .side { margin-top: 4px; }
-  #pop .who { flex: none; width: 34px; text-align: center; color: #fff; border-radius: 6px; font-size: 14px; line-height: 26px; }
+  #pop .who { flex: none; width: 40px; text-align: center; color: #fff; border-radius: 6px; font-size: 14px; line-height: 26px; }
   #pop .dice { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
   #pop .sum { flex: none; min-width: 40px; text-align: right; font-size: 28px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
   #pop .side.lost { opacity: 0.35; }
@@ -149,6 +149,13 @@
       <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。地圖下方會先排出這次要補的骰子,再一顆一顆發到地圖上,用黃色標出來。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
       <li>你永遠第一個出手,電腦之間的順序隨機。上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
       <li>按「新遊戲」可以重選人數(2 ~ 6 人)再開一局。</li>
+      <li>電腦各有個性,每局隨機分配,名字寫在上方玩家列:
+        <b>莽夫</b>顆數一樣也硬打、少一顆有時也衝;
+        <b>穩健</b>至少多 2 顆才出手;
+        <b>記仇</b>誰上次打他就優先打回去;
+        <b>欺弱</b>專挑只有 1 顆的區域和最弱的一家;
+        <b>獵王</b>永遠優先打骰子最多的那一家;
+        <b>築城</b>優先打能把自己地盤連成一片的區域。</li>
     </ul>
   </details>
 </main>
@@ -160,6 +167,19 @@ var COLS = 24, ROWS = 30, CELLS = COLS * ROWS;
 var MAXD = 8, MAXSTOCK = 64;
 var COLORS = ['#2f6fde', '#d8452f', '#2e9b5b', '#9b4fc4', '#e08a1a', '#16a3a8'];
 var NAMES = ['你', '紅', '綠', '紫', '橘', '青'];
+/* 電腦的個性:每局隨機分給各家,名字顯示在上方玩家列 */
+var PERSONAS = {
+  rash:   { name: '莽夫' },   // 顆數一樣也硬打,少一顆有時也衝;不管誰領先
+  safe:   { name: '穩健' },   // 至少多 2 顆才出手
+  grudge: { name: '記仇' },   // 誰上次打他,就優先打回去
+  bully:  { name: '欺弱' },   // 專挑只有 1 顆的區域和最弱的一家
+  king:   { name: '獵王' },   // 永遠優先打骰子最多的那一家
+  build:  { name: '築城' }    // 優先打能把自己地盤連成一片的區域
+};
+function nameOf(q) {
+  var k = q > 0 && S && S.persona ? S.persona[q] : null;
+  return k && PERSONAS[k] ? PERSONAS[k].name : NAMES[q];
+}
 var KEY = 'dice.state2', KEY_N = 'dice.players';
 
 var W = 1080, HW = W / (COLS + 0.5), SIZE = HW / Math.sqrt(3);
@@ -303,7 +323,10 @@ function newGame() {
   var order = [], stock = [];
   for (p = 0; p < n; p++) { if (p) order.push(p); stock.push(0); }
   order = [0].concat(shuffle(order));      // 你永遠第一個出手,電腦之間的順序隨機
+  var kinds = shuffle(Object.keys(PERSONAS)), persona = [null], grudge = [-1];
+  for (p = 1; p < n; p++) { persona.push(kinds[p - 1]); grudge.push(-1); }
   S = { n: n, cellArea: map.cellArea, areas: map.areas, order: order, turn: 0, stock: stock,
+        persona: persona, grudge: grudge,
         last: null, note: '', over: false, winner: -1 };
   sel = -1;
   showGame();
@@ -350,6 +373,7 @@ function attack(f, t) {
   var win = sum(ra) > sum(rd), me = A.owner;
   var L = { f: f, t: t, a: me, d: D.owner, ra: ra, rd: rd, win: win };
   S.last = L; S.note = ''; sel = -1;
+  if (S.grudge) S.grudge[D.owner] = me;       // 記仇的電腦會記得誰打過他
   function apply() {
     if (win) { D.owner = me; D.dice = A.dice - 1; }
     A.dice = 1;
@@ -399,7 +423,7 @@ function flash(id, win) {
 }
 
 function popRow(p, n) {
-  var row = el('div', 'side'), who = el('span', 'who', NAMES[p]), dice = el('div', 'dice');
+  var row = el('div', 'side'), who = el('span', 'who', nameOf(p)), dice = el('div', 'dice');
   who.style.background = COLORS[p];
   for (var k = 0; k < n; k++) {
     var die = el('span', 'die');
@@ -514,21 +538,40 @@ function aiStep() {
   // 有人明顯領先時,其他人先一起打他
   if (living > 2) for (q = 0; q < S.n; q++) if (tot[q] > total * 0.4) lead = q;
 
-  var best = null, bestV = -1;
+  var kind = (S.persona && S.persona[p]) || 'plain';
+  var foe = S.grudge ? S.grudge[p] : -1, top = -1, low = -1;      // 仇家、骰子最多和最少的對手
+  for (q = 0; q < S.n; q++) {
+    if (q === p || !tot[q]) continue;
+    if (top < 0 || tot[q] > tot[top]) top = q;
+    if (low < 0 || tot[q] < tot[low]) low = q;
+  }
+  function flip(key, chance) {      // 同一回合內,同一組「要不要賭」只決定一次
+    if (!(key in coin)) coin[key] = Math.random() < chance;
+    return coin[key];
+  }
+
+  var best = null, bestV = -99;
   S.areas.forEach(function (A, f) {
     if (A.owner !== p || A.dice < 2) return;
     A.adj.forEach(function (t) {
       var D = S.areas[t];
       if (D.owner === p) return;
-      var diff = A.dice - D.dice;
-      if (diff < 0) return;
-      if (diff === 0 && A.dice < MAXD) {
-        var key = f + '>' + t;      // 同一回合內,同一組「同顆數要不要打」只決定一次
-        if (!(key in coin)) coin[key] = Math.random() < 0.35;
-        if (!coin[key]) return;
-      }
-      if (lead >= 0 && lead !== p && D.owner !== lead && A.dice < MAXD) return;
+      var diff = A.dice - D.dice, key = f + '>' + t, ok;
+      if (kind === 'rash') ok = diff >= 0 || (diff === -1 && flip(key, 0.5));
+      else if (kind === 'safe') ok = diff >= 2 || (A.dice === MAXD && diff >= 1);
+      else ok = diff >= 1 || (diff === 0 && (A.dice === MAXD || flip(key, 0.35)));
+      if (!ok) return;
+      // 有人明顯領先時先一起打他(莽夫和欺弱不管這個)
+      if (kind !== 'rash' && kind !== 'bully' && lead >= 0 && lead !== p && D.owner !== lead && A.dice < MAXD) return;
       var v = diff + Math.random() * 0.5;
+      if (kind === 'grudge' && D.owner === foe) v += 3;
+      if (kind === 'bully') { if (D.dice === 1) v += 2; if (D.owner === low) v += 2; }
+      if (kind === 'king' && D.owner === top) v += 3;
+      if (kind === 'build') {
+        var links = 0;
+        D.adj.forEach(function (x) { if (x !== f && S.areas[x].owner === p) links++; });
+        v += Math.min(links, 2) * 1.5;
+      }
       if (v > bestV) { bestV = v; best = [f, t]; }
     });
   });
@@ -615,28 +658,37 @@ function draw() {
   if (S.last) { outline(S.last.f, '#ffffff', 5); outline(S.last.t, '#ffffff', 5); }
   if (sel >= 0) outline(sel, '#ffffff', 9);
 
-  // 骰子數
-  // 骰子:一顆一顆疊起來(一疊最多 4 顆,第 5 顆起疊第二疊),旁邊再寫數字
-  var T = 30, STEP = 24;
+  // 骰子:畫成從斜上方看的方塊,一顆疊一顆(一疊最多 4 顆,第 5 顆起疊第二疊),旁邊再寫數字
+  var TW = 34, TOP = 20, SIDE = 15, GAP = 4;
+  function box(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+  }
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.font = '800 44px "Segoe UI", sans-serif';
   ctx.lineJoin = 'round';
   S.areas.forEach(function (a, id) {
     var x = cx(a.mid) + offX, y = cy(a.mid) + offY;
     var cols = a.dice > 4 ? 2 : 1, tall = Math.min(a.dice, 4);
-    var numW = ctx.measureText(String(a.dice)).width;
-    var left = x - (cols * T + 6 + numW) / 2, base = y + ((tall - 1) * STEP + T) / 2;
+    var numW = ctx.measureText(String(a.dice)).width, stackW = cols * TW + (cols - 1) * GAP;
+    var left = x - (stackW + 8 + numW) / 2, base = y + (tall * SIDE + TOP) / 2;
     ctx.globalAlpha = bright && !bright[id] ? 0.5 : 1;
+    // 底下的影子
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath(); ctx.ellipse(left + stackW / 2, base + 2, stackW / 2 + 5, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2.5;
     for (var k = 0; k < a.dice; k++) {
       var col = k < 4 ? 0 : 1, lv = k < 4 ? k : k - 4;
-      var dx = left + col * T, dy = base - T - lv * STEP;
-      ctx.fillStyle = gain && gain[id] && k >= a.dice - gain[id] ? '#ffd23e' : '#fffdf8';
-      ctx.strokeStyle = '#15171c'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.rect(dx, dy, T, T); ctx.fill(); ctx.stroke();
+      var dx = left + col * (TW + GAP), bottom = base - lv * SIDE;
+      var fresh = gain && gain[id] && k >= a.dice - gain[id];
+      ctx.fillStyle = fresh ? '#d79f00' : '#cdc5b4';                       // 側面
+      box(dx, bottom - SIDE - 7, TW, SIDE + 7, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fresh ? '#ffd23e' : '#fffdf8';                       // 頂面
+      box(dx, bottom - SIDE - TOP, TW, TOP, 6); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#15171c';
-      ctx.beginPath(); ctx.arc(dx + T / 2, dy + T / 2, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(dx + TW / 2, bottom - SIDE - TOP / 2, 3.5, 0, Math.PI * 2); ctx.fill();
     }
-    var nx = left + cols * T + 6;
+    var nx = left + stackW + 8;
     ctx.strokeStyle = '#fffdf8'; ctx.lineWidth = 9; ctx.strokeText(String(a.dice), nx, y + 2);
     ctx.fillStyle = '#15171c'; ctx.fillText(String(a.dice), nx, y + 2);
   });
@@ -659,7 +711,7 @@ function render() {
     var chip = el('div', 'chip' + (i === S.turn && !S.over ? ' turn' : '') + (alive(p) ? '' : ' dead'));
     var dot = el('span', 'dot'); dot.style.background = COLORS[p];
     chip.appendChild(dot);
-    chip.appendChild(document.createTextNode(NAMES[p]));
+    chip.appendChild(document.createTextNode(nameOf(p)));
     chip.appendChild(el('b', '', group(p)));
     if (S.stock[p] > 0) chip.appendChild(el('small', '', '+' + S.stock[p]));
     box.appendChild(chip);
@@ -670,7 +722,7 @@ function render() {
   else text = S.note || '';      // 平常是空的,只有點了不能進攻的區域時才提示
   status.textContent = text;
   if (gain && !S.over) {
-    var sup = el('div', 'supply'), who = el('span', 'who', NAMES[cur()] + ' 補'), tray = el('span', 'tray');
+    var sup = el('div', 'supply'), who = el('span', 'who', nameOf(cur()) + ' 補'), tray = el('span', 'tray');
     who.style.background = COLORS[cur()];
     for (var k = 0; k < gainLeft; k++) tray.appendChild(el('i'));
     sup.appendChild(who); sup.appendChild(el('b', '', '×' + gainLeft)); sup.appendChild(tray);
