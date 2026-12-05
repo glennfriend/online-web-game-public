@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>骰子占地</title>
+<style>
+  :root { --bg: #f4f1ea; --panel: #fffdf8; --ink: #22252b; --muted: #8a8d94; --border: #d9d4c7; --accent: #2f6fde; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17191e; --panel: #20232a; --ink: #e8e9ec; --muted: #8e929b; --border: #363a44; --accent: #6ea0ff; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; overscroll-behavior-y: contain; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    min-height: 100vh; display: flex; justify-content: center;
+    padding: 8px 8px calc(10px + env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: min(480px, max(300px, calc(100vh - 290px))); }
+  header { display: flex; align-items: baseline; justify-content: space-between; height: 32px; }
+  header a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  header a:hover { color: var(--accent); }
+  header nav { display: flex; gap: 16px; }
+  h1 { margin: 0; font-size: 20px; letter-spacing: 2px; }
+
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .row > .label { font-size: 13px; color: var(--muted); flex: none; }
+  .seg { display: flex; flex: 1; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .seg button {
+    border: 0; background: transparent; color: var(--ink); flex: 1; padding: 0; min-height: 34px;
+    font: inherit; font-size: 14px; cursor: pointer; border-right: 1px solid var(--border); white-space: nowrap;
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  #btnFast {
+    flex: none; min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
+  }
+
+  /* 玩家列:依出手順序;粗體是最大相連區域數,小字是存著還沒放的骰子 */
+  #players { display: flex; gap: 4px; margin: 6px 0; }
+  .chip {
+    flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px;
+    padding: 4px 2px; border-radius: 8px; border: 2px solid transparent; background: var(--panel);
+    font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .chip .dot { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+  .chip b { font-size: 15px; }
+  .chip small { font-size: 11px; color: var(--muted); }
+  .chip.turn { border-color: var(--ink); }
+  .chip.dead { opacity: 0.3; }
+
+  #board { display: block; width: 100%; touch-action: manipulation; cursor: pointer; }
+
+  #status { min-height: 22px; margin: 6px 0 4px; font-size: 14px; text-align: center; }
+  #battle {
+    min-height: 58px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
+    font-size: 13px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  }
+  #battle .side { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+  #battle .who { color: #fff; border-radius: 5px; padding: 0 6px; margin-right: 3px; font-size: 12px; line-height: 20px; }
+  #battle .pip {
+    width: 20px; height: 20px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-variant-numeric: tabular-nums;
+  }
+  #battle .sum { margin-left: 4px; font-weight: 700; font-size: 15px; }
+  #battle .res { margin-left: 6px; color: var(--muted); }
+  #battle .empty { color: var(--muted); text-align: center; }
+
+  #btnEnd {
+    width: 100%; min-height: 48px; margin-top: 8px; border: 1px solid var(--accent); border-radius: 10px;
+    background: var(--accent); color: #fff; font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation;
+  }
+  #btnEnd:active { transform: scale(0.98); }
+  #btnEnd:disabled { background: var(--panel); color: var(--muted); border-color: var(--border); cursor: default; }
+
+  details { margin-top: 12px; font-size: 14px; color: var(--muted); }
+  details summary { cursor: pointer; }
+  details li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>骰子占地</h1>
+    <nav>
+      <a href="#" id="lnkNew">新遊戲</a>
+      <a href="../index.html">選單</a>
+    </nav>
+  </header>
+
+  <div class="row">
+    <span class="label">人數</span>
+    <div class="seg" id="segN"></div>
+    <button id="btnFast" type="button"></button>
+  </div>
+
+  <div id="players"></div>
+  <canvas id="board" width="1080" height="1080"></canvas>
+  <div id="status"></div>
+  <div id="battle"></div>
+  <button id="btnEnd" type="button">結束回合</button>
+
+  <details>
+    <summary>玩法</summary>
+    <ul>
+      <li>地圖分成很多區域,每區有 1 ~ 8 顆骰子。你是藍色,目標是占領全部區域。</li>
+      <li>輪到你時:先點自己的一區(至少要 2 顆骰子),再點相鄰的敵方區域就會進攻。一回合可以進攻任意多次。</li>
+      <li>進攻:雙方把該區全部骰子擲出比總和。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
+      <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
+      <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
+      <li>上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
+      <li>換人數後按「新遊戲」才會重新開局。</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+'use strict';
+
+var COLS = 18, ROWS = 22, CELLS = COLS * ROWS;
+var MAXD = 8, MAXSTOCK = 64;
+var COLORS = ['#2f6fde', '#d8452f', '#2e9b5b', '#9b4fc4', '#e08a1a', '#16a3a8'];
+var NAMES = ['你', '紅', '綠', '紫', '橘', '青'];
+var KEY = 'dice.state', KEY_N = 'dice.players', KEY_FAST = 'dice.fast';
+
+var W = 1080, HW = W / (COLS + 0.5), SIZE = HW / Math.sqrt(3);
+
+var S = null;          // 存檔的遊戲狀態
+var sel = -1;          // 目前選到的自己區域
+var timer = null;      // 電腦行動的計時器
+var coin = {};
+var wantN = +localStorage.getItem(KEY_N) || 4;
+var fast = localStorage.getItem(KEY_FAST) === '1';
+var offX = 0, offY = 0;
+
+var board = document.getElementById('board'), ctx = board.getContext('2d');
+
+function rnd(n) { return Math.floor(Math.random() * n); }
+function pick(a) { return a[rnd(a.length)]; }
+function shuffle(a) {
+  for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1), t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+
+/* 六角格(尖角朝上,奇數列往右錯半格)。方向 0..5 = 右上、右、右下、左下、左、左上 */
+function nb(i, dir) {
+  var c = i % COLS, r = (i / COLS) | 0, odd = r & 1, nc, nr;
+  switch (dir) {
+    case 0: nc = c + odd; nr = r - 1; break;
+    case 1: nc = c + 1; nr = r; break;
+    case 2: nc = c + odd; nr = r + 1; break;
+    case 3: nc = c + odd - 1; nr = r + 1; break;
+    case 4: nc = c - 1; nr = r; break;
+    default: nc = c + odd - 1; nr = r - 1;
+  }
+  if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) return -1;
+  return nr * COLS + nc;
+}
+function cx(i) { var r = (i / COLS) | 0; return ((i % COLS) + 0.5 + (r & 1) * 0.5) * HW; }
+function cy(i) { return SIZE + ((i / COLS) | 0) * 1.5 * SIZE; }
+
+/* ---------- 產生地圖 ---------- */
+
+function genMap(count) {
+  for (var tries = 0; tries < 300; tries++) {
+    var cellArea = [], areas = [], i, d, n;
+    for (i = 0; i < CELLS; i++) cellArea.push(-1);
+    var seed = ((ROWS / 2) | 0) * COLS + ((COLS / 2) | 0), first = true, guard = 0;
+
+    while (areas.length < count && guard++ < 500) {
+      if (!first) {
+        // 新區域從緊鄰現有區域的空格長出來,整張圖才會連在一起
+        var opts = [];
+        for (i = 0; i < CELLS; i++) {
+          if (cellArea[i] !== -1) continue;
+          for (d = 0; d < 6; d++) { n = nb(i, d); if (n >= 0 && cellArea[n] >= 0) { opts.push(i); break; } }
+        }
+        if (!opts.length) break;
+        seed = pick(opts);
+      }
+      first = false;
+      var id = areas.length, cells = [seed], front = [], want = 8 + rnd(6);
+      cellArea[seed] = id;
+      var grow = function (c) {
+        for (var k = 0; k < 6; k++) { var m = nb(c, k); if (m >= 0 && cellArea[m] === -1) front.push(m); }
+      };
+      grow(seed);
+      while (cells.length < want && front.length) {
+        var k = rnd(front.length), c = front[k];
+        front.splice(k, 1);
+        if (cellArea[c] !== -1) continue;
+        cellArea[c] = id; cells.push(c); grow(c);
+      }
+      if (cells.length < 5) { cells.forEach(function (c) { cellArea[c] = -2; }); continue; }   // 太小不好點,丟掉
+      areas.push({ cells: cells, owner: 0, dice: 1, adj: [], mid: seed });
+    }
+    if (areas.length !== count) continue;
+
+    for (i = 0; i < CELLS; i++) if (cellArea[i] < 0) cellArea[i] = -1;
+    areas.forEach(function (a, id) {
+      var sx = 0, sy = 0, best = 1e9;
+      a.cells.forEach(function (c) {
+        sx += cx(c); sy += cy(c);
+        for (var k = 0; k < 6; k++) {
+          var m = nb(c, k), o = m < 0 ? -1 : cellArea[m];
+          if (o >= 0 && o !== id && a.adj.indexOf(o) < 0) a.adj.push(o);
+        }
+      });
+      sx /= a.cells.length; sy /= a.cells.length;
+      a.cells.forEach(function (c) {
+        var dd = (cx(c) - sx) * (cx(c) - sx) + (cy(c) - sy) * (cy(c) - sy);
+        if (dd < best) { best = dd; a.mid = c; }
+      });
+    });
+    return { cellArea: cellArea, areas: areas };
+  }
+  return null;
+}
+
+function newGame() {
+  clearTimeout(timer); timer = null;
+  var n = wantN, count = n * Math.round(24 / n);
+  var map = genMap(count), i, p;
+  var owners = [];
+  for (i = 0; i < count; i++) owners.push(i % n);
+  shuffle(owners);
+  map.areas.forEach(function (a, i) { a.owner = owners[i]; });
+  // 每家再多拿「區域數 × 2」顆骰子,隨機放
+  for (p = 0; p < n; p++) {
+    var own = map.areas.filter(function (a) { return a.owner === p; });
+    for (i = own.length * 2; i > 0; i--) {
+      var open = own.filter(function (a) { return a.dice < MAXD; });
+      if (!open.length) break;
+      pick(open).dice++;
+    }
+  }
+  var order = [], stock = [];
+  for (p = 0; p < n; p++) { order.push(p); stock.push(0); }
+  S = { n: n, cellArea: map.cellArea, areas: map.areas, order: shuffle(order), turn: 0, stock: stock,
+        last: null, note: '', over: false, winner: -1 };
+  sel = -1;
+  layout(); save(); render(); kick();
+}
+
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 存不了就算了 */ } }
+function restore() {
+  try {
+    var s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.areas && s.cellArea && s.cellArea.length === CELLS && s.order) { S = s; return true; }
+  } catch (e) { /* 壞掉的存檔就重開 */ }
+  return false;
+}
+
+/* ---------- 規則 ---------- */
+
+function cur() { return S.order[S.turn]; }
+function alive(p) { return S.areas.some(function (a) { return a.owner === p; }); }
+
+/* 某一家最大一片相連區域的區域數 */
+function group(p) {
+  var seen = {}, best = 0;
+  S.areas.forEach(function (a, id) {
+    if (a.owner !== p || seen[id]) return;
+    var stack = [id], size = 0;
+    seen[id] = true;
+    while (stack.length) {
+      var x = stack.pop(); size++;
+      S.areas[x].adj.forEach(function (y) {
+        if (!seen[y] && S.areas[y].owner === p) { seen[y] = true; stack.push(y); }
+      });
+    }
+    if (size > best) best = size;
+  });
+  return best;
+}
+
+function roll(n) { var r = []; while (n-- > 0) r.push(1 + rnd(6)); return r; }
+function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
+
+function attack(f, t) {
+  var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice);
+  var win = sum(ra) > sum(rd), me = A.owner;
+  S.last = { f: f, t: t, a: me, d: D.owner, ra: ra, rd: rd, win: win };
+  if (win) { D.owner = me; D.dice = A.dice - 1; }
+  A.dice = 1;
+  S.note = '';
+  sel = (me === 0 && win && D.dice > 1) ? t : -1;      // 打贏就接著選新占的區,方便連續進攻
+  if (!alive(0)) { S.over = true; S.winner = me; }
+  else if (S.areas.every(function (a) { return a.owner === me; })) { S.over = true; S.winner = me; }
+  if (S.over) sel = -1;
+  save(); render(); kick();
+}
+
+function endTurn() {
+  var p = cur(), g = group(p);
+  var own = S.areas.filter(function (a) { return a.owner === p; });
+  S.stock[p] += g;
+  while (S.stock[p] > 0) {
+    var open = own.filter(function (a) { return a.dice < MAXD; });
+    if (!open.length) break;
+    pick(open).dice++; S.stock[p]--;
+  }
+  if (S.stock[p] > MAXSTOCK) S.stock[p] = MAXSTOCK;
+  S.note = NAMES[p] + ' 補了 ' + g + ' 顆骰子';
+  S.last = null; sel = -1;
+  do { S.turn = (S.turn + 1) % S.order.length; } while (!alive(cur()));
+  save(); render(); kick();
+}
+
+/* ---------- 電腦 ---------- */
+
+function kick() {
+  clearTimeout(timer); timer = null;
+  if (S.over || cur() === 0) return;
+  timer = setTimeout(aiStep, fast ? 90 : 520);
+}
+
+function aiStep() {
+  timer = null;
+  if (S.over || cur() === 0) return;
+  var p = cur(), tot = [], total = 0, lead = -1, living = 0, q;
+  for (q = 0; q < S.n; q++) tot.push(0);
+  S.areas.forEach(function (a) { tot[a.owner] += a.dice; total += a.dice; });
+  for (q = 0; q < S.n; q++) if (tot[q] > 0) living++;
+  // 有人明顯領先時,其他人先一起打他
+  if (living > 2) for (q = 0; q < S.n; q++) if (tot[q] > total * 0.4) lead = q;
+
+  var best = null, bestV = -1;
+  S.areas.forEach(function (A, f) {
+    if (A.owner !== p || A.dice < 2) return;
+    A.adj.forEach(function (t) {
+      var D = S.areas[t];
+      if (D.owner === p) return;
+      var diff = A.dice - D.dice;
+      if (diff < 0) return;
+      if (diff === 0 && A.dice < MAXD) {
+        var key = f + '>' + t;      // 同一回合內,同一組「同顆數要不要打」只決定一次
+        if (!(key in coin)) coin[key] = Math.random() < 0.35;
+        if (!coin[key]) return;
+      }
+      if (lead >= 0 && lead !== p && D.owner !== lead && A.dice < MAXD) return;
+      var v = diff + Math.random() * 0.5;
+      if (v > bestV) { bestV = v; best = [f, t]; }
+    });
+  });
+  if (best) attack(best[0], best[1]);
+  else { coin = {}; endTurn(); }
+}
+
+/* ---------- 畫面 ---------- */
+
+function layout() {
+  var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (var i = 0; i < CELLS; i++) {
+    if (S.cellArea[i] < 0) continue;
+    minX = Math.min(minX, cx(i)); maxX = Math.max(maxX, cx(i));
+    minY = Math.min(minY, cy(i)); maxY = Math.max(maxY, cy(i));
+  }
+  var pad = SIZE + 8;
+  offX = (W - (maxX - minX)) / 2 - minX;
+  offY = pad - minY;
+  board.width = W;
+  board.height = Math.ceil(maxY - minY + pad * 2);
+}
+
+function corner(i, k) {
+  var a = (-90 + 60 * k) * Math.PI / 180;
+  return [cx(i) + offX + SIZE * Math.cos(a), cy(i) + offY + SIZE * Math.sin(a)];
+}
+function hexPath(i) {
+  ctx.beginPath();
+  for (var k = 0; k < 6; k++) { var p = corner(i, k); if (k) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }
+  ctx.closePath();
+}
+function outline(id, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
+  ctx.beginPath();
+  S.areas[id].cells.forEach(function (c) {
+    for (var k = 0; k < 6; k++) {
+      var m = nb(c, k);
+      if (m >= 0 && S.cellArea[m] === id) continue;
+      var a = corner(c, k), b = corner(c, (k + 1) % 6);
+      ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    }
+  });
+  ctx.stroke();
+}
+
+/* 把顏色往頁面底色混過去 */
+function faded(hex) {
+  var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  var bg = dark ? [23, 25, 30] : [244, 241, 234], out = [];
+  for (var k = 0; k < 3; k++) out.push(Math.round(parseInt(hex.substr(1 + k * 2, 2), 16) * 0.4 + bg[k] * 0.6));
+  return 'rgb(' + out.join(',') + ')';
+}
+
+function draw() {
+  ctx.clearRect(0, 0, board.width, board.height);
+  var bright = null;
+  if (sel >= 0) {
+    bright = {}; bright[sel] = true;
+    S.areas[sel].adj.forEach(function (t) { if (S.areas[t].owner !== 0) bright[t] = true; });
+  }
+  S.areas.forEach(function (a, id) {
+    // 變暗用混色而不是半透明,不然六角格之間會露出接縫
+    ctx.fillStyle = ctx.strokeStyle = bright && !bright[id] ? faded(COLORS[a.owner]) : COLORS[a.owner];
+    ctx.lineWidth = 2;
+    a.cells.forEach(function (c) { hexPath(c); ctx.fill(); ctx.stroke(); });
+  });
+  ctx.globalAlpha = 1;
+  S.areas.forEach(function (a, id) { outline(id, '#15171c', 5); });
+  if (S.last) { outline(S.last.f, '#ffffff', 5); outline(S.last.t, '#ffffff', 5); }
+  if (sel >= 0) outline(sel, '#ffffff', 9);
+
+  // 骰子數
+  var s = SIZE * 1.75;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 ' + Math.round(SIZE * 1.4) + 'px "Segoe UI", sans-serif';
+  S.areas.forEach(function (a, id) {
+    var x = cx(a.mid) + offX, y = cy(a.mid) + offY, r = s * 0.24;
+    ctx.globalAlpha = bright && !bright[id] ? 0.55 : 1;
+    ctx.beginPath();
+    ctx.moveTo(x - s / 2 + r, y - s / 2);
+    ctx.arcTo(x + s / 2, y - s / 2, x + s / 2, y + s / 2, r);
+    ctx.arcTo(x + s / 2, y + s / 2, x - s / 2, y + s / 2, r);
+    ctx.arcTo(x - s / 2, y + s / 2, x - s / 2, y - s / 2, r);
+    ctx.arcTo(x - s / 2, y - s / 2, x + s / 2, y - s / 2, r);
+    ctx.closePath();
+    ctx.fillStyle = '#fffdf8'; ctx.fill();
+    ctx.strokeStyle = '#15171c'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#15171c';
+    ctx.fillText(String(a.dice), x, y + SIZE * 0.08);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function sideRow(p, rolls, text) {
+  var row = el('div', 'side'), who = el('span', 'who', NAMES[p]);
+  who.style.background = COLORS[p];
+  row.appendChild(who);
+  rolls.forEach(function (v) { row.appendChild(el('span', 'pip', v)); });
+  row.appendChild(el('span', 'sum', '= ' + sum(rolls)));
+  if (text) row.appendChild(el('span', 'res', text));
+  return row;
+}
+
+function render() {
+  draw();
+
+  var box = document.getElementById('players');
+  box.textContent = '';
+  S.order.forEach(function (p, i) {
+    var chip = el('div', 'chip' + (i === S.turn && !S.over ? ' turn' : '') + (alive(p) ? '' : ' dead'));
+    var dot = el('span', 'dot'); dot.style.background = COLORS[p];
+    chip.appendChild(dot);
+    chip.appendChild(document.createTextNode(NAMES[p]));
+    chip.appendChild(el('b', '', group(p)));
+    if (S.stock[p] > 0) chip.appendChild(el('small', '', '+' + S.stock[p]));
+    box.appendChild(chip);
+  });
+
+  var status = document.getElementById('status'), text;
+  if (S.over) text = S.winner === 0 ? '你占領了全部區域,獲勝!' : '你被消滅了。按「新遊戲」再來一局。';
+  else if (cur() !== 0) text = (S.note ? S.note + '。' : '') + NAMES[cur()] + ' 行動中…';
+  else if (sel >= 0) text = '點相鄰的敵方區域進攻(亮著的區域)';
+  else text = (S.note ? S.note + '。' : '') + '輪到你:點自己至少有 2 顆骰子的區域';
+  status.textContent = text;
+
+  var battle = document.getElementById('battle'), L = S.last;
+  battle.textContent = '';
+  if (L) {
+    battle.appendChild(sideRow(L.a, L.ra, L.win ? '進攻成功' : '進攻失敗'));
+    battle.appendChild(sideRow(L.d, L.rd, L.win ? '' : '守住了'));
+  } else {
+    battle.appendChild(el('div', 'empty', '進攻時,這裡會顯示雙方擲出的骰子'));
+  }
+
+  var btn = document.getElementById('btnEnd');
+  btn.disabled = !S.over && cur() !== 0;
+  btn.textContent = S.over ? '新遊戲' : '結束回合';
+
+  Array.prototype.forEach.call(document.querySelectorAll('#segN button'), function (b) {
+    b.setAttribute('aria-pressed', String(+b.dataset.n === wantN));
+  });
+  document.getElementById('btnFast').textContent = fast ? '速度:快' : '速度:慢';
+}
+
+/* ---------- 操作 ---------- */
+
+function hit(e) {
+  var rect = board.getBoundingClientRect();
+  var x = (e.clientX - rect.left) * board.width / rect.width - offX;
+  var y = (e.clientY - rect.top) * board.height / rect.height - offY;
+  var best = -1, bd = SIZE * SIZE;
+  for (var i = 0; i < CELLS; i++) {
+    if (S.cellArea[i] < 0) continue;
+    var d = (cx(i) - x) * (cx(i) - x) + (cy(i) - y) * (cy(i) - y);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best < 0 ? -1 : S.cellArea[best];
+}
+
+board.addEventListener('click', function (e) {
+  if (S.over || cur() !== 0) return;
+  var id = hit(e);
+  if (id < 0) sel = -1;
+  else if (S.areas[id].owner === 0) {
+    if (S.areas[id].dice < 2) { sel = -1; S.note = '只有 1 顆骰子的區域不能進攻'; }
+    else sel = sel === id ? -1 : id;
+  }
+  else if (sel >= 0 && S.areas[sel].adj.indexOf(id) >= 0) { attack(sel, id); return; }
+  else sel = -1;
+  render();
+});
+
+document.getElementById('btnEnd').addEventListener('click', function () {
+  if (S.over) newGame();
+  else if (cur() === 0) endTurn();
+});
+document.getElementById('lnkNew').addEventListener('click', function (e) { e.preventDefault(); newGame(); });
+document.getElementById('btnFast').addEventListener('click', function () {
+  fast = !fast;
+  localStorage.setItem(KEY_FAST, fast ? '1' : '0');
+  render();
+});
+
+(function () {
+  var seg = document.getElementById('segN');
+  for (var n = 2; n <= 6; n++) {
+    var b = el('button', '', n + ' 人');
+    b.type = 'button'; b.dataset.n = n;
+    seg.appendChild(b);
+  }
+  seg.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    wantN = +b.dataset.n;
+    localStorage.setItem(KEY_N, wantN);
+    render();
+  });
+})();
+
+if (restore()) { layout(); render(); kick(); }
+else newGame();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('../../sw.js').catch(function () { /* 不支援就照常使用 */ });
+}
+</script>
+</body>
+</html>

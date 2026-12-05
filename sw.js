@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSION = 'games-v63';
+var VERSION = 'games-v64';
 
 var FILES = [
   'index.html',
@@ -34,6 +34,7 @@ var FILES = [
   'app/junqirl/index.html',
   'app/walls/index.html',
   'app/walls/engine.js',
+  'app/dice/index.html',
   'app/match3/index.html'
 ];
 
