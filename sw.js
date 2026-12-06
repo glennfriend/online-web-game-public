@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSION = 'games-v88';
+var VERSION = 'games-v89';
 
 var FILES = [
   'index.html',
@@ -76,7 +76,9 @@ self.addEventListener('fetch', function (event) {
   if (new URL(request.url).origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(request).then(function (res) {
+    // no-cache:每次都跟伺服器確認有沒有新版。不這樣的話瀏覽器會把舊檔留 10 分鐘,
+    // 剛更新的遊戲要等很久才看得到
+    fetch(request, { cache: 'no-cache' }).then(function (res) {
       // 有網路:用最新的,順便更新快取
       if (res.ok) {
         var copy = res.clone();
