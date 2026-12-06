@@ -360,6 +360,8 @@
     $('lnkRestart').hidden = id === 'end' || !run || (run.level === 1 && run.phase === 'pick');
     $('restartRow').hidden = true;
     $('lvl').textContent = run && id !== 'end' ? '第 ' + run.level + ' 關 · ' + levelName(run.level) : '';
+    // 換畫面後回到最上面,不然會停在上一個畫面捲到的位置(例如過關後看不到選卡)
+    window.scrollTo(0, 0);
   }
 
   function newRun() {
