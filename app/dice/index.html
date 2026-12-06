@@ -143,6 +143,7 @@
     <summary>玩法</summary>
     <ul>
       <li>地圖分成很多區域,每區有 1 ~ 8 顆骰子。你是藍色,目標是占領全部區域。</li>
+      <li>地圖中間會有湖和河(空白的地方)。隔著水的兩區不算相鄰,不能互相進攻,要繞路走。</li>
       <li>輪到你時:先點自己的一區(至少要 2 顆骰子),再點相鄰的敵方區域就會進攻。一回合可以進攻任意多次。</li>
       <li>你進攻時:中間會跳出視窗,雙方把該區全部骰子擲出比總和,雙方的骰子會一對一對停下來,贏的那一排會亮起來(點一下視窗可以跳過動畫)。電腦出手時不跳視窗,直接在地圖上看結果。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
       <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
@@ -230,6 +231,30 @@ function genMap(count) {
     for (i = 0; i < CELLS; i++) cellArea.push(-1);
     var seed = ((ROWS / 2) | 0) * COLS + ((COLS / 2) | 0), first = true, guard = 0;
 
+    // 先挖幾塊水域,區域只能繞著它長:圓的是湖,細長的是河,河的兩岸不相鄰,
+    // 大陸就會出現只能從窄通道通過的地方。整張圖還是連在一起的
+    var water = {}, lakes = 3 + rnd(3), k, w;
+    for (var l = 0; l < lakes; l++) {
+      var at = (((ROWS / 2) | 0) - 8 + rnd(17)) * COLS + 3 + rnd(COLS - 6);
+      var river = Math.random() < 0.5, len = river ? 7 + rnd(7) : 6 + rnd(9), dir = rnd(6), blob = [at];
+      for (k = 1; k < len; k++) {
+        if (river) {
+          if (Math.random() < 0.3) dir = (dir + (rnd(2) ? 1 : 5)) % 6;
+          w = nb(at, dir);
+          if (w < 0) break;
+          at = w;
+        } else {
+          w = nb(pick(blob), rnd(6));
+          if (w < 0) continue;
+        }
+        blob.push(w);
+      }
+      blob.forEach(function (c) { water[c] = true; });
+    }
+    delete water[seed];                                    // 正中央留給第一區
+    for (d = 0; d < 6; d++) delete water[nb(seed, d)];
+    Object.keys(water).forEach(function (c) { cellArea[c] = -3; });
+
     while (areas.length < count && guard++ < 500) {
       if (!first) {
         // 新區域從緊鄰現有區域的空格長出來,整張圖才會連在一起
@@ -271,7 +296,7 @@ function genMap(count) {
     // 被區域包住的小洞填起來,併進旁邊最多的那一區
     for (var pass = 0; pass < 3; pass++) {
       for (i = 0; i < CELLS; i++) {
-        if (cellArea[i] !== -1) continue;
+        if (cellArea[i] !== -1 || water[i]) continue;      // 水域不填
         var near = {}, cnt = 0, bestA = -1;
         for (d = 0; d < 6; d++) {
           n = nb(i, d);
