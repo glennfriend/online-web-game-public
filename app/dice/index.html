@@ -144,11 +144,12 @@
     <ul>
       <li>地圖分成很多區域,每區有 1 ~ 8 顆骰子。你是藍色,目標是占領全部區域。</li>
       <li>地圖中間會有湖和河(空白的地方)。隔著水的兩區不算相鄰,不能互相進攻,要繞路走。</li>
+      <li>地圖上有 2 座<b>城堡</b>(骰塔兩旁有石砌塔樓的區域)。城堡最多可以放 9 顆骰子,比一般區域多 1 顆;每占一座城堡,結束回合時還會多補 1 顆。誰占領就歸誰用。</li>
       <li>輪到你時:先點自己的一區(至少要 2 顆骰子),再點相鄰的敵方區域就會進攻。一回合可以進攻任意多次。</li>
       <li>你進攻時:中間會跳出視窗,雙方把該區全部骰子擲出比總和,雙方的骰子會一對一對停下來,贏的那一排會亮起來(點一下視窗可以跳過動畫)。電腦出手時不跳視窗,直接在地圖上看結果。進攻方總和<b>比較大</b>才算贏,平手算守方贏。</li>
       <li>贏了:進攻的區域留 1 顆,其餘骰子全部移進占領的區域。輸了:進攻的區域只剩 1 顆,守方不變。</li>
-      <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數,隨機放進你的各區(每區最多 8 顆)。地圖下方會先排出這次要補的骰子,再一顆一顆發到地圖上,用黃色標出來。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
-      <li>你永遠第一個出手,電腦之間的順序隨機。上方玩家列依出手順序排列:粗體數字是最大相連區域數(也就是下次補幾顆),「+」後面是存著的骰子。</li>
+      <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數(每座城堡再 +1),隨機放進你的各區(每區最多 8 顆,城堡 9 顆)。地圖下方會先排出這次要補的骰子,再一顆一顆發到地圖上,用黃色標出來。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
+      <li>你永遠第一個出手,電腦之間的順序隨機。上方玩家列依出手順序排列:粗體數字是下次補幾顆(最大相連區域數加上城堡數),「+」後面是存著的骰子。</li>
       <li>按「新遊戲」可以重選人數(2 ~ 6 人)再開一局。</li>
       <li>電腦各有個性,每局隨機分配,名字寫在上方玩家列:
         <b>莽夫</b>顆數一樣也硬打、少一顆有時也衝;
@@ -165,7 +166,9 @@
 'use strict';
 
 var COLS = 24, ROWS = 30, CELLS = COLS * ROWS;
-var MAXD = 8, MAXSTOCK = 64;
+var MAXD = 8, MAXSTOCK = 64, CASTLES = 2;
+/* 一區最多放幾顆:城堡比一般區域多 1 顆 */
+function cap(a) { return MAXD + (a.castle ? 1 : 0); }
 var COLORS = ['#2f6fde', '#d8452f', '#2e9b5b', '#9b4fc4', '#e08a1a', '#16a3a8'];
 var NAMES = ['你', '紅', '綠', '紫', '橘', '青'];
 /* 電腦的個性:每局隨機分給各家,名字顯示在上方玩家列 */
@@ -336,11 +339,19 @@ function newGame() {
   for (i = 0; i < count; i++) owners.push(i % n);
   shuffle(owners);
   map.areas.forEach(function (a, i) { a.owner = owners[i]; });
+  // 少數幾區是城堡,彼此不相鄰;誰占到就是誰的
+  var ids = [], forts = [];
+  for (i = 0; i < count; i++) ids.push(i);
+  shuffle(ids).forEach(function (id) {
+    if (forts.length >= CASTLES) return;
+    if (forts.some(function (f) { return map.areas[f].adj.indexOf(id) >= 0; })) return;
+    forts.push(id); map.areas[id].castle = true;
+  });
   // 每家再多拿「區域數 × 2」顆骰子,隨機放
   for (p = 0; p < n; p++) {
     var own = map.areas.filter(function (a) { return a.owner === p; });
     for (i = own.length * 2; i > 0; i--) {
-      var open = own.filter(function (a) { return a.dice < MAXD; });
+      var open = own.filter(function (a) { return a.dice < cap(a); });
       if (!open.length) break;
       pick(open).dice++;
     }
@@ -388,6 +399,13 @@ function group(p) {
     if (size > best) best = size;
   });
   return best;
+}
+
+/* 回合結束補幾顆:最大相連區域數,每占一座城堡再多 1 顆 */
+function income(p) {
+  var n = group(p);
+  S.areas.forEach(function (a) { if (a.castle && a.owner === p) n++; });
+  return n;
 }
 
 function roll(n) { var r = []; while (n-- > 0) r.push(1 + rnd(6)); return r; }
@@ -510,11 +528,11 @@ function showBattle(L, done) {
 
 /* 回合結束:先決定每一顆補在哪,再一顆一顆放到地圖上 */
 function endTurn() {
-  var p = cur(), g = group(p), plan = [], add = {}, ids = [];
+  var p = cur(), g = income(p), plan = [], add = {}, ids = [];
   S.areas.forEach(function (a, id) { if (a.owner === p) ids.push(id); });
   S.stock[p] += g;
   while (S.stock[p] > 0) {
-    var open = ids.filter(function (id) { return S.areas[id].dice + (add[id] || 0) < MAXD; });
+    var open = ids.filter(function (id) { return S.areas[id].dice + (add[id] || 0) < cap(S.areas[id]); });
     if (!open.length) break;
     var id = pick(open);
     add[id] = (add[id] || 0) + 1; plan.push(id); S.stock[p]--;
@@ -583,11 +601,11 @@ function aiStep() {
       if (D.owner === p) return;
       var diff = A.dice - D.dice, key = f + '>' + t, ok;
       if (kind === 'rash') ok = diff >= 0 || (diff === -1 && flip(key, 0.5));
-      else if (kind === 'safe') ok = diff >= 2 || (A.dice === MAXD && diff >= 1);
-      else ok = diff >= 1 || (diff === 0 && (A.dice === MAXD || flip(key, 0.35)));
+      else if (kind === 'safe') ok = diff >= 2 || (A.dice === cap(A) && diff >= 1);
+      else ok = diff >= 1 || (diff === 0 && (A.dice === cap(A) || flip(key, 0.35)));
       if (!ok) return;
       // 有人明顯領先時先一起打他(莽夫和欺弱不管這個)
-      if (kind !== 'rash' && kind !== 'bully' && lead >= 0 && lead !== p && D.owner !== lead && A.dice < MAXD) return;
+      if (kind !== 'rash' && kind !== 'bully' && lead >= 0 && lead !== p && D.owner !== lead && A.dice < cap(A)) return;
       var v = diff + Math.random() * 0.5;
       if (kind === 'grudge' && D.owner === foe) v += 3;
       if (kind === 'bully') { if (D.dice === 1) v += 2; if (D.owner === low) v += 2; }
@@ -701,7 +719,7 @@ function draw() {
 
 /* ---------- 骰子的畫法 ---------- */
 
-var INK = '#15171c', PAPER = '#fffdf8', GOLD = '#ffd23e', GOLD_DARK = '#d79f00';
+var INK = '#15171c', PAPER = '#fffdf8', GOLD = '#ffd23e', GOLD_DARK = '#d79f00', STONE = '#d9d4c7';
 var FONT = '800 44px "Segoe UI", sans-serif';
 
 function box(x, y, w, h, r) {
@@ -724,14 +742,26 @@ function shadow(x, y, rx) {
   ctx.beginPath(); ctx.ellipse(x, y, rx, 7, 0, 0, Math.PI * 2); ctx.fill();
 }
 
-/* 高塔:每顆骰子是一片方塊,全部疊成一排(最多 8 片),旁邊寫數字。
+/* 高塔:每顆骰子是一片方塊,全部疊成一排(最多 8 片,城堡 9 片),旁邊寫數字。
+   城堡在塔的兩側各畫一座石砌的小塔樓。
    每一片長得一樣(同一個深色、上緣一條細亮線),最上面不另外畫蓋子,不然會被看成多一顆。
    顏色跟著該區走;補骰子時新補的那幾片是黃色 */
 function drawBlocks(a, x, y, fresh) {
   var TW = 34, H = 12;
   var body = mix(COLORS[a.owner], [0, 0, 0], 0.42), shine = mix(COLORS[a.owner], [255, 255, 255], 0.25);
+  var side = a.castle ? 24 : 0;
   var left = x - (TW + 8 + numWidth(a.dice)) / 2, base = y + a.dice * H / 2;
-  shadow(left + TW / 2, base + 2, TW / 2 + 5);
+  shadow(left + TW / 2, base + 2, TW / 2 + 5 + side);
+  if (a.castle) {
+    [left - side + 3, left + TW + 5].forEach(function (tx) {
+      ctx.fillStyle = STONE; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      box(tx, base - 40, 16, 40, 2); ctx.fill(); ctx.stroke();
+      box(tx - 4, base - 52, 24, 14, 2); ctx.fill(); ctx.stroke();       // 塔頂往外凸一圈
+      ctx.fillStyle = INK;
+      ctx.fillRect(tx + 6, base - 54, 4, 8);                             // 城垛的缺口
+      ctx.fillRect(tx + 6, base - 28, 4, 12);                            // 窗
+    });
+  }
   for (var k = 0; k < a.dice; k++) {
     var top = base - (k + 1) * H, isNew = k >= a.dice - fresh;
     ctx.fillStyle = isNew ? GOLD : body; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
@@ -739,7 +769,7 @@ function drawBlocks(a, x, y, fresh) {
     ctx.fillStyle = isNew ? '#fff3b0' : shine;
     ctx.fillRect(left + 5, top + 3, TW - 10, 2.5);
   }
-  label(a.dice, left + TW + 8, y + 2, 'left', PAPER, INK);
+  label(a.dice, left + TW + 8 + side, y + 2, 'left', PAPER, INK);
 }
 
 function el(tag, cls, text) {
@@ -759,7 +789,7 @@ function render() {
     var dot = el('span', 'dot'); dot.style.background = COLORS[p];
     chip.appendChild(dot);
     chip.appendChild(document.createTextNode(nameOf(p)));
-    chip.appendChild(el('b', '', group(p)));
+    chip.appendChild(el('b', '', income(p)));
     if (S.stock[p] > 0) chip.appendChild(el('small', '', '+' + S.stock[p]));
     box.appendChild(chip);
   });
