@@ -157,7 +157,8 @@
         <b>記仇</b>誰上次打他就優先打回去;
         <b>欺弱</b>專挑只有 1 顆的區域和最弱的一家;
         <b>獵王</b>永遠優先打骰子最多的那一家;
-        <b>築城</b>優先打能把自己地盤連成一片的區域。</li>
+        <b>築城</b>優先打能把自己地盤連成一片的區域;
+        <b>俠客</b>除強扶弱,只打骰子比他多的人,不打比他弱的(如果他自己最多,就只打第二名);只剩兩家時才什麼都打。</li>
     </ul>
   </details>
 </main>
@@ -178,7 +179,8 @@ var PERSONAS = {
   grudge: { name: '記仇' },   // 誰上次打他,就優先打回去
   bully:  { name: '欺弱' },   // 專挑只有 1 顆的區域和最弱的一家
   king:   { name: '獵王' },   // 永遠優先打骰子最多的那一家
-  build:  { name: '築城' }    // 優先打能把自己地盤連成一片的區域
+  build:  { name: '築城' },   // 優先打能把自己地盤連成一片的區域
+  hero:   { name: '俠客' }    // 除強扶弱:只打骰子比他多的人;剩兩家才什麼都打
 };
 function nameOf(q) {
   var k = q > 0 && S && S.persona ? S.persona[q] : null;
@@ -611,11 +613,14 @@ function aiStep() {
       else ok = diff >= 1 || (diff === 0 && (A.dice === cap(A) || flip(key, 0.35)));
       if (!ok) return;
       // 有人明顯領先時先一起打他(莽夫和欺弱不管這個)
+      // 俠客除強扶弱:只打骰子比他多的人(他自己最多時只打第二名);只剩兩家就沒得挑
+      if (kind === 'hero' && living > 2 && D.owner !== top && tot[D.owner] <= tot[p]) return;
       if (kind !== 'rash' && kind !== 'bully' && lead >= 0 && lead !== p && D.owner !== lead && A.dice < cap(A)) return;
       var v = diff + Math.random() * 0.5;
       if (kind === 'grudge' && D.owner === foe) v += 3;
       if (kind === 'bully') { if (D.dice === 1) v += 2; if (D.owner === low) v += 2; }
       if (kind === 'king' && D.owner === top) v += 3;
+      if (kind === 'hero' && D.owner === top) v += 2;
       if (kind === 'build') {
         var links = 0;
         D.adj.forEach(function (x) { if (x !== f && S.areas[x].owner === p) links++; });
