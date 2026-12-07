@@ -668,7 +668,11 @@
     isHQ: function (p) { return !!hq[p]; },
     isStation: function (p) { return !!station[p]; },
     PERSONAS: PERSONAS, PERSONA_IDS: PERSONA_IDS,
-    addPiece: function (state, pos, side, type) { return (state.board[pos] = piece(side, type)); },
+    addPiece: function (state, pos, side, type) {
+      // 接著上次進度玩的時候編號會從 1 重新開始,要跳過棋盤上已經有的編號,不然兩顆棋會被當成同一顆
+      state.board.forEach(function (q) { if (q && q.id >= nextId) nextId = q.id + 1; });
+      return (state.board[pos] = piece(side, type));
+    },
     canPlace: canPlace, randomLayout: randomLayout, validLayout: validLayout,
     newGame: newGame, legalMoves: legalMoves, battle: battle, move: move, chooseMove: chooseMove
   };

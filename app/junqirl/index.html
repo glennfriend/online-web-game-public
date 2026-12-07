@@ -250,6 +250,7 @@
     </div>
     <div class="hand" id="handGame"></div>
     <div class="line" id="status" role="status" aria-live="polite"></div>
+    <div class="line" id="morgue" hidden></div>
     <div class="actions">
       <button id="btnNext" class="primary full" hidden></button>
     </div>
@@ -276,10 +277,11 @@
       <li><strong>炸彈</strong>:碰到任何棋都同歸於盡。<strong>地雷</strong>:不能動,撞上來的棋會陣亡,只有工兵能挖掉它。<strong>軍旗</strong>:不能動。</li>
       <li><strong>走法</strong>:一般一次走一格。在鐵路(粗線)上可以沿著同一條直線走很多格,不能越過別的棋;工兵在鐵路上可以任意轉彎。</li>
       <li><strong>行營</strong>(圓圈):在裡面的棋不會被攻擊。<strong>大本營</strong>:棋放進去就不能再動。</li>
+      <li><strong>驗屍</strong>:殺掉我軍的敵棋會直接亮在棋盤上。同歸於盡的敵棋已經不在棋盤上,所以記在棋盤下方的「驗屍紀錄」。</li>
       <li><strong>筆記</strong>:交手後推得出來的事會記在那顆敵棋上。淡淡的圖示加「+」表示「至少是這個等級」,「?」表示也可能是地雷。卡片亮出來的棋會直接顯示。點敵棋可以看文字說明。</li>
       <li>司令陣亡時,那一家的軍旗會亮出來。連續很久沒有交手算和局,這一關重打。</li>
       <li>進度會自動存起來,關掉再打開可以接著玩。</li>
-      <li>版本:2026-12-06a(五關、十三張卡片)。如果這裡的日期比較舊,把分頁關掉重新開一次。</li>
+      <li>版本:2026-12-07a(五關、十三張卡片)。如果這裡的日期比較舊,把分頁關掉重新開一次。</li>
       <li style="margin-bottom:1.6em"><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示所有棋子。</li>
     </ul>
   </details>
@@ -311,11 +313,11 @@
   var CARDS = {
     autopsy:   { name: '驗屍',   desc: '我軍和敵棋交手陣亡時(不管誰撞誰),顯示對方那顆棋是什麼,之後一直看得到。' },
     scout:     { name: '偵察',   desc: '每關一次,輪到你時按下:每個敵人隨機亮出 5 顆棋。', uses: 1 },
-    spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令。' },
+    spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令和軍旗。' },
     sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
     reinforce: { name: '援軍',   desc: '每關一次,輪到你時按下:我方空著的行營多一顆軍長(中央優先)。', uses: 1 },
     armor:     { name: '鐵甲',   desc: '每關一次,我方司令該陣亡時不會死:撞到地雷退回原位;碰到炸彈或對方司令,只有對方陣亡。' },
-    promote:   { name: '晉升',   desc: '每關 3 次,輪到你時按下:我方隨機 1 顆棋(排長、連長、營長、團長)升一級。', uses: 3 },
+    promote:   { name: '晉升',   desc: '輪到你時按下:我方隨機 1 顆棋(排長、連長、營長、團長)升一級。每關能用的次數是敵人數 ×3(一對一 3 次、一對二 6 次、一對三 9 次)。', uses: 3 },
     guard:     { name: '護旗',   desc: '每關一次,我方軍旗被奪時不會輸:來奪旗的那顆敵棋陣亡,軍旗還在。' },
     xray:      { name: '透視',   desc: '每關 3 次,輪到你時按下,再點一顆敵棋:看它是什麼,之後一直看得到。', uses: 3, target: true, prompt: '點一顆敵人的棋。' },
     para:      { name: '傘兵',   desc: '每關一次,輪到你時按下,再點任何一個空的位置:空投一顆排長到那裡。', uses: 1, target: true, prompt: '點一個空的位置。' },
@@ -330,6 +332,8 @@
   var run = null;
   var state = null, gen = 0, notes = {}, seen = {}, personas = [null, 'math', 'math', 'math'];
   var layout = null;
+  var morgue = [];              // 驗屍:這一關看過的敵棋(同歸於盡的棋已經不在棋盤上,只能記在這裡)
+  var told = '';                // 從我上一步到現在發生的事,輪到我之前都留在畫面上
   var SAVE = 'junqirl.run';
 
   function shuffled(a) {
@@ -340,7 +344,7 @@
   function has(id) { return run.cards.indexOf(id) >= 0; }
   function save() {
     try {
-      localStorage.setItem(SAVE, JSON.stringify({ run: run, state: run.phase === 'play' ? state : null, notes: notes, seen: seen, personas: personas }));
+      localStorage.setItem(SAVE, JSON.stringify({ run: run, state: run.phase === 'play' ? state : null, notes: notes, seen: seen, personas: personas, morgue: morgue }));
     } catch (e) { /* 存不了就算了 */ }
   }
   function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* 忽略 */ } }
@@ -398,7 +402,9 @@
   /* ---------- 手上的卡片 ---------- */
   var target = '';              // 按了要指定目標的卡片(透視、傘兵),等你點棋盤
   var armed = false;            // 急行軍已按下,這一步走完還能再走一步
-  function left(id) { return run.uses[id] === undefined ? (CARDS[id].uses || 0) : run.uses[id]; }
+  // 這一關能用幾次:晉升看敵人數(每個敵人 3 次),其他卡片是固定的
+  function maxUses(id) { return id === 'promote' ? LEVELS[run.level].foes.length * 3 : (CARDS[id].uses || 0); }
+  function left(id) { return run.uses[id] === undefined ? maxUses(id) : run.uses[id]; }
   function renderHand() {
     var playing = run.phase === 'play';
     var html = run.cards.map(function (id) {
@@ -737,6 +743,12 @@
   }
 
   function setStatus(html) { $('status').innerHTML = html; }
+  function renderMorgue() {
+    var box = $('morgue');
+    box.hidden = !morgue.length;
+    if (!morgue.length) return;
+    box.innerHTML = '驗屍紀錄(同歸於盡的敵棋):' + morgue.map(function (m) { return SEAT[m.side] + J.NAMES[m.type]; }).join('、');
+  }
   function badge(pos, kind, text) {
     var b = document.createElement('div');
     b.className = 'badge ' + kind;
@@ -758,7 +770,7 @@
     personas = [null, 'math', 'math', 'math'];
     foes.forEach(function (s, i) { personas[s] = pool[i]; lay[s] = J.randomLayout(s); });
     state = J.newGame(lay, 0, personas);
-    notes = {}; seen = {}; run.uses = {}; armed = false; target = '';
+    notes = {}; seen = {}; morgue = []; told = ''; run.uses = {}; armed = false; target = '';
 
     // 開戰時生效的卡片
     foes.forEach(function (s) {
@@ -766,7 +778,7 @@
       for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === s) mine.push(p);
       mine.forEach(function (q) {
         var t = state.board[q].type;
-        if ((has('spy') && t === 9) || (has('sweeper') && t === J.MINE)) seen[state.board[q].id] = 1;
+        if ((has('spy') && (t === 9 || t === J.FLAG)) || (has('sweeper') && t === J.MINE)) seen[state.board[q].id] = 1;
       });
     });
     for (p = 0; p < N; p++) {
@@ -787,6 +799,7 @@
     $('btnNext').hidden = true;
     buildBoard();
     render();
+    renderMorgue();
   }
 
   function describe(ev) {
@@ -849,7 +862,11 @@
       var r = ev.result, foe = null;
       if (mover.side === 0 && (r === 'lose' || r === 'tie' || r === 'bounce')) foe = ev.defender;       // 我撞上去陣亡
       else if (ev.defender.side === 0 && (r === 'win' || r === 'tie')) foe = mover;                    // 敵人撞過來,我的棋陣亡
-      if (foe) { seen[foe.id] = 1; ev.shown = foe; }
+      if (foe) {
+        seen[foe.id] = 1; ev.shown = foe;
+        // 同歸於盡的敵棋馬上就從棋盤上消失了,記到驗屍紀錄裡才看得到
+        if (r === 'tie') morgue.push({ side: foe.side, type: foe.type });
+      }
     }
     // 老兵:我方的棋在交手中贏了(進攻贏,或防守時對方輸),每 2 次升一級
     if (has('veteran') && ev.defender) {
@@ -890,7 +907,11 @@
   }
 
   function next(msg) {
-    msg = msg ? msg + ' ' : '';
+    // 我走完之後,每個敵人的動作都接在後面,不要被下一家的訊息蓋掉(不然驗屍的結果一下就不見了)
+    if (!lastEv || lastEv.attacker.side === 0) told = '';
+    if (msg) told += msg + ' ';
+    msg = told;
+    renderMorgue();
     if (state.over) { finish(msg); return; }
     if (state.turn === 0) {
       busy = false;
@@ -1012,6 +1033,7 @@
       useLevel(r.level);
       if (!st || st.over || !Array.isArray(st.board) || st.board.length !== N || !Array.isArray(st.alive) || !Array.isArray(g.personas)) { showSetup(); return true; }
       state = st; notes = g.notes || {}; seen = g.seen || {}; personas = g.personas;
+      morgue = Array.isArray(g.morgue) ? g.morgue : []; told = '';
       gen++;
       enterGame();
       next('接著上次的棋局。');
