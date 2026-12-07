@@ -430,13 +430,16 @@
   //   bluff  會不會虛張聲勢、隱藏大棋
   //   aggr   攻擊性(越大越愛往前、越愛打)  fear  多怕危險   loss  多在乎自己的損失
   //   noise  走棋有多隨興                guard 多重視保護軍旗   home  多想待在家裡
+  //   hunt   會不會追著打得贏的棋跑、躲開確定打不贏的棋
+  //   team   會不會和隊友合作(幫隊友守軍旗、派小棋去試探沒看過的棋)
+  //   look   會不會提前算敵棋還要幾步能奪旗,早一點回防、擋路
   var PERSONAS = {
-    kid:     { name: '小朋友', memory: false, count: false, plan: false, deep: false, bluff: false, aggr: 1.0, fear: 0.4, loss: 0.7, noise: 9,   guard: 0.004, home: 0 },
-    warrior: { name: '戰士',   memory: true,  count: false, plan: false, deep: false, bluff: false, aggr: 2.5, fear: 0.3, loss: 0.5, noise: 1.2, guard: 1,     home: 0 },
-    keeper:  { name: '守門員', memory: true,  count: true,  plan: false, deep: false, bluff: false, aggr: 0.4, fear: 1.5, loss: 1.2, noise: 1.0, guard: 1.5,   home: 0.25 },
-    math:    { name: '數學家', memory: true,  count: true,  plan: true,  deep: false, bluff: false, aggr: 1.0, fear: 1.0, loss: 1.0, noise: 0.6, guard: 1,     home: 0 },
-    fox:     { name: '老狐狸', memory: true,  count: true,  plan: true,  deep: false, bluff: true,  aggr: 1.1, fear: 0.9, loss: 1.0, noise: 0.8, guard: 1,     home: 0 },
-    master:  { name: '大師',   memory: true,  count: true,  plan: true,  deep: true,  bluff: true,  aggr: 1.8, fear: 0.75, loss: 0.9, noise: 0.2, guard: 1.2,  home: 0 }
+    kid:     { name: '小朋友', memory: false, count: false, plan: false, deep: false, bluff: false, aggr: 1.0, fear: 0.4, loss: 0.7, noise: 9,   guard: 0.004, home: 0,    hunt: false, team: false, look: false },
+    warrior: { name: '戰士',   memory: true,  count: false, plan: false, deep: false, bluff: false, aggr: 2.5, fear: 0.3, loss: 0.5, noise: 1.2, guard: 1,     home: 0,    hunt: true,  team: false, look: false },
+    keeper:  { name: '守門員', memory: true,  count: true,  plan: false, deep: false, bluff: false, aggr: 0.4, fear: 1.5, loss: 1.2, noise: 1.0, guard: 1.5,   home: 0.25, hunt: true,  team: true,  look: true },
+    math:    { name: '數學家', memory: true,  count: true,  plan: true,  deep: false, bluff: false, aggr: 1.0, fear: 1.0, loss: 1.0, noise: 0.6, guard: 1,     home: 0,    hunt: true,  team: true,  look: true },
+    fox:     { name: '老狐狸', memory: true,  count: true,  plan: true,  deep: false, bluff: true,  aggr: 1.1, fear: 0.9, loss: 1.0, noise: 0.8, guard: 1,     home: 0,    hunt: true,  team: true,  look: true },
+    master:  { name: '大師',   memory: true,  count: true,  plan: true,  deep: true,  bluff: true,  aggr: 1.2, fear: 0.75, loss: 0.9, noise: 0.2, guard: 1.2,  home: 0,    hunt: true,  team: true,  look: true }
   };
   var PERSONA_IDS = ['kid', 'warrior', 'keeper', 'math', 'fox', 'master'];
 
@@ -519,7 +522,8 @@
 
   function chooseMove(state, side, rng, persona) {
     rng = rng || Math.random;
-    var per = PERSONAS[persona || (state.personas && state.personas[side]) || 'math'];
+    // persona 可以是性格的名字,也可以直接給一組設定(實驗工具用)
+    var per = persona && typeof persona === 'object' ? persona : PERSONAS[persona || (state.personas && state.personas[side]) || 'math'];
     var board = state.board, p, i, mine = team(side);
     var ctx = countCandidates(state, per);
     var beliefs = {}, reach = {}, mineSpots = [];
@@ -554,10 +558,16 @@
       var worst = 0;
       for (var h in reach) {
         if (+h === skip || reach[h].indexOf(pos) < 0) continue;
-        var risk = pBeats(+h, me.type) * VALUE[me.type] * (board[h].moved ? 0.7 : 0.3);
+        var risk = pBeats(+h, me.type) * VALUE[me.type] * known(+h, me.type);
         if (risk > worst) worst = risk;
       }
       return worst;
+    }
+    // 對方這顆棋有多可能真的來打我:動過的比較可能;交手過、確定比我大的,一定會來
+    function known(hpos, type) {
+      var e = board[hpos];
+      if (per.hunt && per.memory && (e.known || e.lo >= type) && pBeats(hpos, type) >= 0.8) return 1;
+      return e.moved ? 0.7 : 0.3;
     }
     function attackEV(me, pos) {
       var b = beliefs[pos], ev = 0;
@@ -587,15 +597,22 @@
     }
 
     // 保護軍旗:敵人貼到軍旗旁邊,或下一步就能貼上來,都要處理
-    var flagPos = -1, near1 = {}, near2 = {}, gaps = {};
-    for (p = 0; p < N; p++) if (board[p] && board[p].side === side && board[p].type === FLAG) flagPos = p;
-    if (flagPos >= 0) roadAdj[flagPos].forEach(function (n) {
-      var q = board[n];
-      if (q && team(q.side) !== mine) near1[n] = 1;                       // 已經貼在軍旗旁邊
-      else if (!q) {
-        for (var h in reach) if (reach[h].indexOf(n) >= 0) { near2[h] = 1; gaps[n] = 1; }   // 下一步能貼上來
-      }
-    });
+    // 會合作的性格,隊友的軍旗也一起守(分量輕一點)
+    var near1 = {}, near2 = {}, gaps = {};
+    for (p = 0; p < N; p++) {
+      var fl = board[p];
+      if (!fl || fl.type !== FLAG || team(fl.side) !== mine || (fl.side !== side && !per.team)) continue;
+      var fw = fl.side === side ? 1 : 0.6;
+      roadAdj[p].forEach(function (n) {
+        var q = board[n];
+        if (q && team(q.side) !== mine) near1[n] = Math.max(near1[n] || 0, fw);            // 已經貼在軍旗旁邊
+        else if (!q) {
+          for (var h in reach) if (reach[h].indexOf(n) >= 0) {                              // 下一步能貼上來
+            near2[h] = Math.max(near2[h] || 0, fw); gaps[n] = Math.max(gaps[n] || 0, fw);
+          }
+        }
+      });
+    }
     function pRemove(me, pos) {
       var b = beliefs[pos], sum = 0;
       for (var k = 0; k < b.length; k++) {
@@ -605,10 +622,79 @@
       return sum;
     }
     function guard(me, to) {
-      if (near1[to]) return 3000 * pRemove(me, to);     // 吃掉貼著軍旗的棋,比什麼都重要
-      if (near2[to]) return 60 * pRemove(me, to);       // 先解決快要貼上來的
-      if (gaps[to]) return 40;                          // 或把軍旗旁邊的空位堵起來
+      if (near1[to]) return 3000 * pRemove(me, to) * near1[to];     // 吃掉貼著軍旗的棋,比什麼都重要
+      if (near2[to]) return 60 * pRemove(me, to) * near2[to];       // 先解決快要貼上來的
+      if (gaps[to]) return 40 * gaps[to];                           // 或把軍旗旁邊的空位堵起來
       return 0;
+    }
+
+    // 追擊:每顆棋都往「打了划算」的敵棋靠過去。離得越近、越划算,吸引力越大。
+    var evCache = {}, distCache = {}, allies = 0;
+    for (p = 0; p < 4; p++) if (p !== side && state.alive[p] && team(p) === mine) allies++;
+    function lure(me, pos) {
+      var best = 0;
+      for (var h in beliefs) {
+        if (camp[h]) continue;
+        var key = me.type + ':' + h, v = evCache[key];
+        if (v === undefined) v = evCache[key] = Math.min(40, attackEV(me, +h));
+        if (v <= 4) continue;
+        var d = distCache[h] || (distCache[h] = distanceTo([+h]));
+        v = v / (1 + 0.5 * d[pos]);
+        if (v > best) best = v;
+      }
+      return best;
+    }
+    // 多想幾步:每顆敵棋最快幾步能奪下軍旗。等它貼到軍旗旁邊才處理就來不及了,所以提前算。
+    // 我的棋擋在路上,對方要多花一步打掉(還不一定打得贏);地雷只有確定是工兵的棋過得去;鐵路上可以一次走到底。
+    var flags = [], URGENT = [0, 1500, 220, 45, 10, 2];
+    for (p = 0; p < N; p++) {
+      var f0 = board[p];
+      if (f0 && f0.type === FLAG && team(f0.side) === mine && (f0.side === side || per.team)) flags.push([p, f0.side === side ? 1 : 0.6]);
+    }
+    function stepsToFlag(h) {
+      var dig = per.memory && board[h].known === 1;
+      var d = new Int8Array(N).fill(99), queue = [h], qi, best = [], k;
+      for (k = 0; k < flags.length; k++) best.push(99);
+      d[h] = 0;
+      // 回傳 true 表示這一格是空的,在鐵路上可以繼續往前滑
+      function visit(x, dc) {
+        var q = x === h ? null : board[x];
+        if (!q) { if (dc < d[x]) { d[x] = dc; queue.push(x); } return true; }
+        if (team(q.side) !== mine || camp[x]) return false;
+        if (q.type === FLAG) { for (var f = 0; f < flags.length; f++) if (flags[f][0] === x && dc < best[f]) best[f] = dc; return false; }
+        if (q.type === MINE && !dig) return false;
+        if (dc + 1 < d[x]) { d[x] = dc + 1; queue.push(x); }       // 要先打掉這顆棋:多算一步
+        return false;
+      }
+      for (qi = 0; qi < queue.length; qi++) {
+        var cur = queue[qi], dc = d[cur] + 1;
+        if (dc > 5 || (cur !== h && hq[cur])) continue;              // 進了大本營就不能再動
+        var adj = roadAdj[cur];
+        for (k = 0; k < adj.length; k++) visit(adj[k], dc);
+        for (k = 0; k < onLines[cur].length; k++) {
+          var ids = lines[onLines[cur][k][0]], at0 = onLines[cur][k][1], j;
+          for (j = at0 + 1; j < ids.length && visit(ids[j], dc); j++) { /* 一路滑過去 */ }
+          for (j = at0 - 1; j >= 0 && visit(ids[j], dc); j--) { /* 另一個方向 */ }
+        }
+      }
+      return best;
+    }
+    var raiders = [];             // 五步之內到得了軍旗的敵棋
+    function flagRisk(list) {
+      var sum = 0;
+      for (var a = 0; a < list.length; a++) {
+        var h = list[a], e = board[h];
+        if (!e || team(e.side) === mine) continue;                   // 假裝走完之後,這顆已經被吃掉了
+        var t = stepsToFlag(h), mob = 0, b = beliefs[h];
+        for (var k = 0; k < b.length; k++) if (b[k][0] <= BOMB) mob += b[k][1];
+        for (k = 0; k < flags.length; k++) if (t[k] <= 5) sum += URGENT[t[k]] * mob * flags[k][1];
+      }
+      return sum;
+    }
+    var riskNow = 0;
+    if (per.look && flags.length) {
+      for (var hh in beliefs) if (flagRisk([+hh]) > 0) raiders.push(+hh);
+      riskNow = flagRisk(raiders);
     }
 
     var best = null, bestScore = -Infinity;
@@ -621,6 +707,7 @@
       var dests = legalMoves(board, p);
       if (!dests.length) continue;
       var here = danger(p, me) * per.fear, farHere = far(p);
+      var lureHere = per.hunt ? lure(me, p) : 0;
       var small = me.type === 2 || me.type === 3;
       for (i = 0; i < dests.length; i++) {
         var to = dests[i], s;
@@ -633,6 +720,9 @@
           if (per.deep) s -= danger(to, me, to) * pWin(me, to) * 0.6;
           // 隱藏大棋:好處不大就不出手,免得被認出來
           if (per.bluff && me.type >= 8 && !me.survived && ev < 25) s -= 8;
+          // 試探:沒人知道那顆動過的棋是什麼,派小棋去撞,隊友就知道它有多大
+          var tgt = board[to];
+          if (per.team && (me.type === 2 || me.type === 3) && tgt.moved && !tgt.lo && !tgt.known && !tgt.revealed) s += 4 + 2 * allies;
         } else {
           var fwd = Math.max(-3, Math.min(3, farHere - far(to)));
           var w = me.type === 1 ? 0.15 : me.type === BOMB ? 0.1 : me.type >= 8 ? 0.25 : 0.5;
@@ -651,8 +741,21 @@
             }
           }
         }
+        if (per.hunt && !board[to]) s += (lure(me, to) - lureHere) * Math.max(0.6, Math.min(1.5, per.aggr));
+        if (raiders.length) {
+          // 先在棋盤上假裝走完這一步,看軍旗是變安全還是變危險,再放回去。攻擊有輸有贏,兩種結果照機率算。
+          var was = board[to], after;
+          board[p] = null; board[to] = me;
+          after = flagRisk(raiders);
+          if (was) {
+            var pr = pRemove(me, to);
+            board[to] = was;
+            after = pr * after + (1 - pr) * flagRisk(raiders);
+          }
+          board[to] = was; board[p] = me;
+          s += (riskNow - after) * per.guard;
+        } else s += guard(me, to) * per.guard;
         if (last && last.from === to && last.to === p) s -= 4;   // 不要來回踱步
-        s += guard(me, to) * per.guard;
         s += rng() * per.noise;
         if (s > bestScore) { bestScore = s; best = { from: p, to: to }; }
       }
