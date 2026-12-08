@@ -180,7 +180,7 @@
       <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數(每座城堡再 +1)。你占的城堡會先各補 1 顆,其餘的隨機放進你的各區(每區最多 8 顆,城堡 9 顆)。地圖下方會先排出這次要補的骰子,再一顆一顆發到地圖上,用黃色標出來。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
       <li>你永遠第一個出手,電腦之間的順序隨機。上方玩家列依出手順序排列:粗體數字是下次補幾顆(最大相連區域數加上城堡數),「+」後面是存著的骰子。</li>
       <li>按「新遊戲」可以重選人數(2 ~ 6 人)再開一局。</li>
-      <li><b>Roguelike 模式</b>:從 2 人開始,每過一關多一個對手,打贏 6 人那一關就通關;中途被消滅就要從頭來。每一關開始前從三張卡片裡選一張,選到的會一直帶著。卡片顯示在地圖下方:藍框的要在輪到你時按下才會用(有些還要再點地圖上的一區),每一關各能用一次;沒有框的一直生效。按一下卡片可以看它的說明,瞄準時再按一次就取消。</li>
+      <li><b>Roguelike 模式</b>:從 2 人開始,每過一關多一個對手,打贏 6 人那一關就通關;中途被消滅就要從頭來。每一關開始前從三張卡片裡選一張,選到的會一直帶著。卡片顯示在地圖下方:藍框的要在輪到你時按下才會用(有些還要再點地圖上的一區),每一關各能用一次;沒有框的一直生效。按一下卡片可以看它的說明,瞄準時再按一次就取消。中了瘟疫的區域上面有紫色圓牌,數字是還有幾回合補不到骰子。</li>
       <li>電腦各有個性,每局隨機分配,名字寫在上方玩家列:
         <b>莽夫</b>顆數一樣也硬打、少一顆有時也衝;
         <b>穩健</b>至少多 2 顆才出手;
@@ -206,10 +206,15 @@ var NAMES = ['你', '紅', '綠', '紫', '橘', '青', '義軍'];
 var CARDS = {
   rebel:     { name: '反叛', desc: '點一塊和我軍相鄰的敵人區域:它直接變成我軍的,骰子不變。', aim: '點一塊和你相鄰的敵人區域。' },
   uprise:    { name: '起義', desc: '點任何一塊不是你的區域:它獨立成新的勢力「義軍」,骰子加倍(不超過上限)。義軍誰都打,你也要消滅它才算贏。', aim: '點一塊不是你的區域。' },
-  ally:      { name: '同盟', desc: '點一個敵人的區域:到你下一回合開始之前,那個敵人不會進攻你。你還是可以打他。', aim: '點要結盟的敵人的區域。' },
+  ally:      { name: '同盟', desc: '點一個敵人的區域:到你下一回合開始之前,那個敵人不會進攻你。你如果先打他,同盟馬上破裂。', aim: '點要結盟的敵人的區域。' },
   full:      { name: '滿編', desc: '點我軍的一塊區域:骰子直接補到上限。', aim: '點你的一塊還沒滿的區域。' },
   fort:      { name: '築城', desc: '點我軍的一塊區域:蓋成城堡(上限多 1 顆,結束回合多補 1 顆)。', aim: '點你的一塊還不是城堡的區域。' },
-  plague:    { name: '瘟疫', desc: '點一個敵人的區域:那個敵人的每一區都少 1 顆骰子(最少剩 1 顆)。', aim: '點要下手的敵人的區域。' },
+  plague:    { name: '瘟疫', desc: '點一塊不是你的區域:接下來三回合,那一區都補不到骰子。', aim: '點一塊不是你的區域。' },
+  lucky:     { name: '幸運', desc: '按下之後,你的下一次進攻骰子全部擲出 6。', now: true },
+  far:       { name: '遠征', desc: '按下之後,你的下一次進攻可以打地圖上任何一塊敵人區域,不用相鄰。', now: true },
+  quake:     { name: '地震', desc: '按下馬上生效:所有敵人 5 顆以上的區域各少 2 顆。', now: true },
+  loot:      { name: '劫掠', desc: '你每攻下一區,就多存 1 顆骰子,結束回合時一起補上。', passive: true },
+  grit:      { name: '不屈', desc: '你進攻失敗時,進攻的那一區留下一半的骰子,不會只剩 1 顆。', passive: true },
   reinforce: { name: '增援', desc: '馬上補一次骰子,數量和結束回合時一樣。', now: true },
   sure:      { name: '奇襲', desc: '按下之後,你的下一次進攻一定成功。', now: true },
   supply:    { name: '補給', desc: '每次結束回合多補 2 顆骰子。', passive: true },
@@ -415,7 +420,7 @@ function newGame() {
   S = { n: n, cellArea: map.cellArea, areas: map.areas, order: order, turn: 0, stock: stock,
         persona: persona, grudge: grudge,
         last: null, note: '', over: false, winner: -1 };
-  if (R) { S.rl = R.level; S.cards = R.cards.slice(); S.used = {}; S.truce = -1; S.sure = false; S.rebel = -1; }
+  if (R) { S.rl = R.level; S.cards = R.cards.slice(); S.used = {}; S.truce = -1; S.sure = false; S.lucky = false; S.far = false; S.rebel = -1; }
   sel = -1; aim = '';
   showGame();
   layout(); save(); render(); kick();
@@ -474,7 +479,10 @@ function judge(me) {
 
 function attack(f, t) {
   var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice + (D.owner === 0 && has('wall') ? 1 : 0));
-  var me = A.owner;
+  var me = A.owner, broke = me === 0 && S.rl && S.truce === D.owner;
+  if (broke) S.truce = -1;                                 // 你先動手,同盟就破裂了
+  if (me === 0 && S.far && A.adj.indexOf(t) < 0) { S.far = false; S.used.far = true; }
+  if (me === 0 && S.lucky) { ra = ra.map(function () { return 6; }); S.lucky = false; S.used.lucky = true; }
   if (me === 0 && S.sure) {
     // 奇襲:一直擲到贏為止;真的擲不出來(顆數差太多)就直接給最好的結果
     for (var tries = 0; tries < 200 && sum(ra) <= sum(rd); tries++) { ra = roll(A.dice); rd = roll(D.dice); }
@@ -483,11 +491,11 @@ function attack(f, t) {
   }
   var win = sum(ra) > sum(rd);
   var L = { f: f, t: t, a: me, d: D.owner, ra: ra, rd: rd, win: win };
-  S.last = L; S.note = ''; sel = -1;
+  S.last = L; S.note = broke ? '你打了' + nameOf(D.owner) + ',同盟破裂了。' : ''; sel = -1;
   if (S.grudge) S.grudge[D.owner] = me;       // 記仇的電腦會記得誰打過他
   function apply() {
-    if (win) { D.owner = me; D.dice = A.dice - 1; }
-    A.dice = 1;
+    if (win) { D.owner = me; D.dice = A.dice - 1; if (me === 0 && has('loot')) S.stock[0] = Math.min(MAXSTOCK, S.stock[0] + 1); }
+    A.dice = !win && me === 0 && has('grit') ? Math.max(1, A.dice >> 1) : 1;
     sel = (me === 0 && win && D.dice > 1) ? t : -1;      // 打贏就接著選新占的區,方便連續進攻
     judge(me);
     if (S.over) sel = -1;
@@ -601,11 +609,11 @@ function endTurn() {
   // 城堡是重要據點:每座先各補 1 顆,剩下的才跟其他區域一起隨機發
   ids.forEach(function (id) {
     var a = S.areas[id];
-    if (!a.castle || S.stock[p] < 1 || a.dice >= cap(a)) return;
+    if (!a.castle || a.sick || S.stock[p] < 1 || a.dice >= cap(a)) return;
     add[id] = 1; plan.push(id); S.stock[p]--;
   });
   while (S.stock[p] > 0) {
-    var open = ids.filter(function (id) { return S.areas[id].dice + (add[id] || 0) < cap(S.areas[id]); });
+    var open = ids.filter(function (id) { return !S.areas[id].sick && S.areas[id].dice + (add[id] || 0) < cap(S.areas[id]); });
     if (!open.length) break;
     var id = pick(open);
     add[id] = (add[id] || 0) + 1; plan.push(id); S.stock[p]--;
@@ -619,7 +627,10 @@ function endTurn() {
   function finish() {
     gain = null; busy = false;
     do { S.turn = (S.turn + 1) % S.order.length; } while (!alive(cur()));
-    if (cur() === 0 && S.rl) S.truce = -1;                 // 同盟只維持到你的下一回合開始
+    if (cur() === 0 && S.rl) {
+      S.truce = -1;                                          // 同盟只維持到你的下一回合開始
+      S.areas.forEach(function (a) { if (a.sick) a.sick--; });   // 瘟疫過了一回合
+    }
     save(); render(); kick();
     if (cur() === 0 && p !== 0) nudge();
   }
@@ -669,7 +680,7 @@ function showPick() {
 function reinforce() {
   var left = income(0) + S.stock[0], put = 0;
   while (left > 0) {
-    var open = S.areas.filter(function (a) { return a.owner === 0 && a.dice < cap(a); });
+    var open = S.areas.filter(function (a) { return a.owner === 0 && !a.sick && a.dice < cap(a); });
     if (!open.length) break;
     pick(open).dice++; left--; put++;
   }
@@ -687,9 +698,15 @@ function cardClick(id) {
   } else if (c.aim) {
     aim = aim === id ? '' : id; sel = -1;
     S.note = aim ? c.name + ':' + c.aim + '再按一次卡片取消。' : '';
-  } else if (id === 'sure') {
-    S.sure = !S.sure; aim = '';
-    S.note = S.sure ? '奇襲:你的下一次進攻一定成功。再按一次取消。' : '';
+  } else if (id === 'sure' || id === 'lucky' || id === 'far') {
+    S[id] = !S[id]; aim = ''; sel = -1;
+    S.note = !S[id] ? '' : c.name + ':' + (id === 'sure' ? '你的下一次進攻一定成功。' : id === 'lucky' ? '你的下一次進攻骰子全部是 6。' : '選你的一區,再點任何一塊敵人區域。') + '再按一次取消。';
+  } else if (id === 'quake') {
+    S.used[id] = true; aim = '';
+    var hitN = 0;
+    S.areas.forEach(function (a) { if (a.owner !== 0 && a.dice >= 5) { a.dice -= 2; hitN++; } });
+    S.note = '地震:' + hitN + ' 個區域各少了 2 顆。';
+    save();
   } else if (id === 'reinforce') {
     S.used[id] = true; aim = '';
     S.note = '增援:補了 ' + reinforce() + ' 顆骰子。';
@@ -729,10 +746,9 @@ function useAim(id) {
     a.castle = true;
     S.note = '築城:這一區變成城堡了。';
   } else if (aim === 'plague') {
-    if (a.owner === 0) return no();
-    who = a.owner;
-    S.areas.forEach(function (x) { if (x.owner === who && x.dice > 1) x.dice--; });
-    S.note = '瘟疫:' + nameOf(who) + '的每一區都少了 1 顆。';
+    if (a.owner === 0 || a.sick) return no();
+    a.sick = 3;
+    S.note = '瘟疫:這一區三回合內補不到骰子。';
   }
   S.used[aim] = true; aim = ''; S.last = null;
   judge(0);
@@ -859,7 +875,8 @@ function draw() {
     bright = {}; bright[S.last.f] = true; bright[S.last.t] = true;
   } else if (sel >= 0) {
     bright = {}; bright[sel] = true;
-    S.areas[sel].adj.forEach(function (t) { if (S.areas[t].owner !== 0) bright[t] = true; });
+    if (S.far) S.areas.forEach(function (a, t) { if (a.owner !== 0) bright[t] = true; });      // 遠征:哪裡都打得到
+    else S.areas[sel].adj.forEach(function (t) { if (S.areas[t].owner !== 0) bright[t] = true; });
   }
   S.areas.forEach(function (a, id) {
     // 變暗用混色而不是半透明,不然六角格之間會露出接縫
@@ -894,6 +911,14 @@ function draw() {
   S.areas.forEach(function (a, id) {
     ctx.globalAlpha = bright && !bright[id] ? 0.5 : 1;
     drawBlocks(a, cx(a.mid) + offX, cy(a.mid) + offY, gain && gain[id] ? gain[id] : 0);
+    if (a.sick) {
+      // 瘟疫:骰塔上方一個紫色圓牌,數字是還剩幾回合
+      var sx = cx(a.mid) + offX, sy = cy(a.mid) + offY - a.dice * 6 - 30;
+      ctx.fillStyle = '#7b2fa0'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(sx, sy, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = '800 24px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = PAPER; ctx.fillText(String(a.sick), sx, sy + 1);
+    }
   });
   ctx.globalAlpha = 1;
 }
@@ -1002,7 +1027,7 @@ function render() {
   if (S.rl) {
     hand.appendChild(el('span', 'lv', '第 ' + S.rl + '/' + LEVELS + ' 關'));
     S.cards.forEach(function (id) {
-      var c = CARDS[id], b = el('button', c.passive ? '' : S.used[id] ? 'spent' : aim === id || (id === 'sure' && S.sure) ? 'use on' : 'use', c.name);
+      var c = CARDS[id], b = el('button', c.passive ? '' : S.used[id] ? 'spent' : aim === id || ((id === 'sure' || id === 'lucky' || id === 'far') && S[id]) ? 'use on' : 'use', c.name);
       b.type = 'button'; b.dataset.id = id;
       hand.appendChild(b);
     });
@@ -1057,7 +1082,7 @@ board.addEventListener('click', function (e) {
     if (S.areas[id].dice < 2) { sel = -1; S.note = '只有 1 顆骰子的區域不能進攻'; }
     else sel = sel === id ? -1 : id;
   }
-  else if (sel >= 0 && S.areas[sel].adj.indexOf(id) >= 0) { attack(sel, id); return; }
+  else if (sel >= 0 && (S.far || S.areas[sel].adj.indexOf(id) >= 0)) { attack(sel, id); return; }
   else sel = -1;
   render();
 });
