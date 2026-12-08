@@ -216,7 +216,7 @@ var CARDS = {
   loot:      { name: '劫掠', desc: '按下之後,這一回合你每攻下一區就多存 1 顆骰子,結束回合時一起補上。', now: true },
   grit:      { name: '不屈', desc: '按下之後,這一回合你進攻失敗時,進攻的那一區留下一半的骰子,不會只剩 1 顆。', now: true },
   reinforce: { name: '增援', desc: '馬上補一次骰子,數量和結束回合時一樣。', now: true },
-  sure:      { name: '奇襲', desc: '按下之後,你的下一次進攻一定成功。', now: true },
+  sure:      { name: '奇襲', desc: '按下之後,你的下一次進攻一定成功,不用擲骰子。', now: true },
   supply:    { name: '補給', desc: '每次結束回合多補 2 顆骰子。', passive: true },
   wall:      { name: '鐵壁', desc: '按下之後,到你下一回合開始之前,你的區域被進攻時都多擲 1 顆骰子防守。', now: true }
 };
@@ -479,7 +479,7 @@ function judge(me) {
 
 function attack(f, t) {
   var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice + (D.owner === 0 && S.wall ? 1 : 0));
-  var me = A.owner, broke = me === 0 && S.rl && S.truce === D.owner;
+  var me = A.owner, broke = me === 0 && S.rl && S.truce === D.owner, ambush = me === 0 && !!S.sure;
   if (broke) S.truce = -1;                                 // 你先動手,同盟就破裂了
   if (me === 0 && S.far && A.adj.indexOf(t) < 0) { S.far = false; S.used.far = true; }
   if (me === 0 && S.lucky) { ra = ra.map(function () { return 6; }); S.lucky = false; S.used.lucky = true; }
@@ -491,7 +491,7 @@ function attack(f, t) {
   }
   var win = sum(ra) > sum(rd);
   var L = { f: f, t: t, a: me, d: D.owner, ra: ra, rd: rd, win: win };
-  S.last = L; S.note = broke ? '你打了' + nameOf(D.owner) + ',同盟破裂了。' : ''; sel = -1;
+  S.last = L; S.note = (broke ? '你打了' + nameOf(D.owner) + ',同盟破裂了。' : '') + (ambush ? '奇襲成功!' : ''); sel = -1;
   if (S.grudge) S.grudge[D.owner] = me;       // 記仇的電腦會記得誰打過他
   function apply() {
     if (win) { D.owner = me; D.dice = A.dice - 1; if (me === 0 && S.loot) S.stock[0] = Math.min(MAXSTOCK, S.stock[0] + 1); }
@@ -505,7 +505,8 @@ function attack(f, t) {
     kick();
   }
   // 電腦出手(互打或打你)都不跳視窗,直接在地圖上看結果;只有你進攻時才擲骰給你看
-  if (L.a !== 0) { apply(); return; }
+  // 奇襲一定成功,不用擲骰子給你看
+  if (L.a !== 0 || ambush) { apply(); return; }
   busy = true;
   render();                                   // 先把交戰的兩區框起來
   showBattle(L, apply);
