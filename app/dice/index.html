@@ -218,7 +218,7 @@ var CARDS = {
   reinforce: { name: '增援', desc: '馬上補一次骰子,數量和結束回合時一樣。', now: true },
   sure:      { name: '奇襲', desc: '按下之後,你的下一次進攻一定成功。', now: true },
   supply:    { name: '補給', desc: '每次結束回合多補 2 顆骰子。', passive: true },
-  wall:      { name: '鐵壁', desc: '你的區域被進攻時,多擲 1 顆骰子防守。', passive: true }
+  wall:      { name: '鐵壁', desc: '按下之後,到你下一回合開始之前,你的區域被進攻時都多擲 1 顆骰子防守。', now: true }
 };
 var LEVELS = 5;        // roguelike 一共幾關:第 1 關 2 人,最後一關 6 人
 /* 電腦的個性:每局隨機分給各家,名字顯示在上方玩家列 */
@@ -420,7 +420,7 @@ function newGame() {
   S = { n: n, cellArea: map.cellArea, areas: map.areas, order: order, turn: 0, stock: stock,
         persona: persona, grudge: grudge,
         last: null, note: '', over: false, winner: -1 };
-  if (R) { S.rl = R.level; S.cards = R.cards.slice(); S.used = {}; S.truce = -1; S.sure = false; S.lucky = false; S.far = false; S.loot = false; S.grit = false; S.rebel = -1; }
+  if (R) { S.rl = R.level; S.cards = R.cards.slice(); S.used = {}; S.truce = -1; S.sure = false; S.lucky = false; S.far = false; S.loot = false; S.grit = false; S.wall = false; S.rebel = -1; }
   sel = -1; aim = '';
   showGame();
   layout(); save(); render(); kick();
@@ -478,7 +478,7 @@ function judge(me) {
 }
 
 function attack(f, t) {
-  var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice + (D.owner === 0 && has('wall') ? 1 : 0));
+  var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice + (D.owner === 0 && S.wall ? 1 : 0));
   var me = A.owner, broke = me === 0 && S.rl && S.truce === D.owner;
   if (broke) S.truce = -1;                                 // 你先動手,同盟就破裂了
   if (me === 0 && S.far && A.adj.indexOf(t) < 0) { S.far = false; S.used.far = true; }
@@ -629,7 +629,7 @@ function endTurn() {
     gain = null; busy = false;
     do { S.turn = (S.turn + 1) % S.order.length; } while (!alive(cur()));
     if (cur() === 0 && S.rl) {
-      S.truce = -1;                                          // 同盟只維持到你的下一回合開始
+      S.truce = -1; S.wall = false;                          // 同盟、鐵壁只維持到你的下一回合開始
       S.areas.forEach(function (a) { if (a.sick) a.sick--; });   // 瘟疫過了一回合
     }
     save(); render(); kick();
@@ -702,9 +702,9 @@ function cardClick(id) {
   } else if (id === 'sure' || id === 'lucky' || id === 'far') {
     S[id] = !S[id]; aim = ''; sel = -1;
     S.note = !S[id] ? '' : c.name + ':' + (id === 'sure' ? '你的下一次進攻一定成功。' : id === 'lucky' ? '你的下一次進攻骰子全部是 6。' : '選你的一區,再點任何一塊敵人區域。') + '再按一次取消。';
-  } else if (id === 'loot' || id === 'grit') {
+  } else if (id === 'loot' || id === 'grit' || id === 'wall') {
     S.used[id] = true; S[id] = true; aim = '';
-    S.note = id === 'loot' ? '劫掠:這一回合每攻下一區多存 1 顆骰子。' : '不屈:這一回合進攻失敗時,那一區留下一半的骰子。';
+    S.note = id === 'loot' ? '劫掠:這一回合每攻下一區多存 1 顆骰子。' : id === 'grit' ? '不屈:這一回合進攻失敗時,那一區留下一半的骰子。' : '鐵壁:到你下一回合之前,被進攻時多擲 1 顆防守。';
     save();
   } else if (id === 'reinforce') {
     S.used[id] = true; aim = '';
