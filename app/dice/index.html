@@ -33,7 +33,29 @@
   }
   .seg button:last-child { border-right: 0; }
   .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-  #setup[hidden], #game[hidden], header a[hidden] { display: none; }
+  #setup[hidden], #game[hidden], #pick[hidden], #hand[hidden], header a[hidden] { display: none; }
+  /* roguelike:每一關開始前三選一的卡片 */
+  #pick { margin-top: 10px; }
+  #pick h2 { margin: 0 0 4px; font-size: 17px; }
+  #pick p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  #offer { display: flex; flex-direction: column; gap: 8px; }
+  #offer button {
+    display: block; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+    background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation;
+  }
+  #offer button:active { transform: scale(0.98); }
+  #offer strong { display: block; font-size: 17px; letter-spacing: 1px; margin-bottom: 2px; }
+  #offer span { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  /* 手上的卡片:藍框是這一關還能用,淡掉的是用過了,沒有框的是一直生效 */
+  #hand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+  #hand .lv { font-size: 12px; color: var(--muted); margin-right: 2px; }
+  #hand button {
+    border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink);
+    font: inherit; font-size: 13px; min-height: 32px; padding: 0 10px; cursor: pointer; touch-action: manipulation;
+  }
+  #hand button.use { border-color: var(--accent); color: var(--accent); }
+  #hand button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #hand button.spent { opacity: 0.4; }
   #setup { margin-top: 10px; }
   #btnStart {
     width: 100%; min-height: 48px; margin-top: 6px; border: 1px solid var(--accent); border-radius: 10px;
@@ -129,6 +151,12 @@
     <button id="btnStart" type="button">開始</button>
   </div>
 
+  <div id="pick" hidden>
+    <h2 id="pickTitle"></h2>
+    <p id="pickNote"></p>
+    <div id="offer"></div>
+  </div>
+
   <div id="game" hidden>
     <div id="players"></div>
     <div id="wrap">
@@ -136,6 +164,7 @@
       <div id="pop" hidden></div>
     </div>
     <div id="status"></div>
+    <div id="hand" hidden></div>
     <button id="btnEnd" type="button">結束回合</button>
   </div>
 
@@ -151,6 +180,7 @@
       <li>按「結束回合」時補骰子:數量等於你<b>最大一片相連區域</b>的區域數(每座城堡再 +1)。你占的城堡會先各補 1 顆,其餘的隨機放進你的各區(每區最多 8 顆,城堡 9 顆)。地圖下方會先排出這次要補的骰子,再一顆一顆發到地圖上,用黃色標出來。放不下的會存起來(最多 64 顆),之後有空位再放。</li>
       <li>你永遠第一個出手,電腦之間的順序隨機。上方玩家列依出手順序排列:粗體數字是下次補幾顆(最大相連區域數加上城堡數),「+」後面是存著的骰子。</li>
       <li>按「新遊戲」可以重選人數(2 ~ 6 人)再開一局。</li>
+      <li><b>Roguelike 模式</b>:從 2 人開始,每過一關多一個對手,打贏 6 人那一關就通關;中途被消滅就要從頭來。每一關開始前從三張卡片裡選一張,選到的會一直帶著。卡片顯示在地圖下方:藍框的要在輪到你時按下才會用(有些還要再點地圖上的一區),每一關各能用一次;沒有框的一直生效。按一下卡片可以看它的說明,瞄準時再按一次就取消。</li>
       <li>電腦各有個性,每局隨機分配,名字寫在上方玩家列:
         <b>莽夫</b>顆數一樣也硬打、少一顆有時也衝;
         <b>穩健</b>至少多 2 顆才出手;
@@ -170,8 +200,22 @@ var COLS = 24, ROWS = 30, CELLS = COLS * ROWS;
 var MAXD = 8, MAXSTOCK = 64, CASTLES = 2;
 /* 一區最多放幾顆:城堡比一般區域多 1 顆 */
 function cap(a) { return MAXD + (a.castle ? 1 : 0); }
-var COLORS = ['#2f6fde', '#d8452f', '#2e9b5b', '#9b4fc4', '#e08a1a', '#16a3a8'];
-var NAMES = ['你', '紅', '綠', '紫', '橘', '青'];
+var COLORS = ['#2f6fde', '#d8452f', '#2e9b5b', '#9b4fc4', '#e08a1a', '#16a3a8', '#7d8590'];
+var NAMES = ['你', '紅', '綠', '紫', '橘', '青', '義軍'];
+/* roguelike 的卡片。aim:按下後還要點地圖上的一區;now:按下馬上生效;passive:一直生效。前兩種每一關各能用一次 */
+var CARDS = {
+  rebel:     { name: '反叛', desc: '點一塊和我軍相鄰的敵人區域:它直接變成我軍的,骰子不變。', aim: '點一塊和你相鄰的敵人區域。' },
+  uprise:    { name: '起義', desc: '點任何一塊不是你的區域:它獨立成新的勢力「義軍」,骰子加倍(不超過上限)。義軍誰都打,你也要消滅它才算贏。', aim: '點一塊不是你的區域。' },
+  ally:      { name: '同盟', desc: '點一個敵人的區域:到你下一回合開始之前,那個敵人不會進攻你。你還是可以打他。', aim: '點要結盟的敵人的區域。' },
+  full:      { name: '滿編', desc: '點我軍的一塊區域:骰子直接補到上限。', aim: '點你的一塊還沒滿的區域。' },
+  fort:      { name: '築城', desc: '點我軍的一塊區域:蓋成城堡(上限多 1 顆,結束回合多補 1 顆)。', aim: '點你的一塊還不是城堡的區域。' },
+  plague:    { name: '瘟疫', desc: '點一個敵人的區域:那個敵人的每一區都少 1 顆骰子(最少剩 1 顆)。', aim: '點要下手的敵人的區域。' },
+  reinforce: { name: '增援', desc: '馬上補一次骰子,數量和結束回合時一樣。', now: true },
+  sure:      { name: '奇襲', desc: '按下之後,你的下一次進攻一定成功。', now: true },
+  supply:    { name: '補給', desc: '每次結束回合多補 2 顆骰子。', passive: true },
+  wall:      { name: '鐵壁', desc: '你的區域被進攻時,多擲 1 顆骰子防守。', passive: true }
+};
+var LEVELS = 5;        // roguelike 一共幾關:第 1 關 2 人,最後一關 6 人
 /* 電腦的個性:每局隨機分給各家,名字顯示在上方玩家列 */
 var PERSONAS = {
   rash:   { name: '莽夫' },   // 顆數一樣也硬打,少一顆有時也衝;不管誰領先
@@ -182,11 +226,14 @@ var PERSONAS = {
   build:  { name: '築城' },   // 優先打能把自己地盤連成一片的區域
   hero:   { name: '俠客' }    // 除強扶弱:只打骰子比他多的人;剩兩家才什麼都打
 };
+/* 各家的顏色;義軍固定用灰色,不管它排第幾家 */
+function col(p) { return S && p === S.rebel ? COLORS[6] : COLORS[p]; }
 function nameOf(q) {
+  if (S && q === S.rebel) return NAMES[6];
   var k = q > 0 && S && S.persona ? S.persona[q] : null;
   return k && PERSONAS[k] ? PERSONAS[k].name : NAMES[q];
 }
-var KEY = 'dice.state2', KEY_N = 'dice.players';
+var KEY = 'dice.state2', KEY_N = 'dice.players', KEY_RUN = 'dice.run';
 
 var W = 1080, HW = W / (COLS + 0.5), SIZE = HW / Math.sqrt(3);
 
@@ -199,7 +246,9 @@ var gain = null;       // 補骰子動畫中:各區這次新補了幾顆(畫成�
 var gainLeft = 0;      // 還沒發出去的顆數
 var fx = null, fxT = null;   // 戰鬥結果在地圖上閃兩下:攻下的區閃白,進攻失敗的區閃黑
 var coin = {};
-var wantN = +localStorage.getItem(KEY_N) || 4;
+var wantN = localStorage.getItem(KEY_N) === '0' ? 0 : +localStorage.getItem(KEY_N) || 4;      // 0 = roguelike
+var R = null;          // roguelike 這一輪的進度:{ level, cards, offer }
+var aim = '';          // 按了要點地圖的卡片,等你點一區
 var offX = 0, offY = 0;
 
 var board = document.getElementById('board'), ctx = board.getContext('2d');
@@ -335,7 +384,7 @@ function genMap(count) {
 function newGame() {
   clearTimeout(timer); timer = null;
   closePop();
-  var n = wantN, count = n * Math.round(24 / n);
+  var n = R ? R.level + 1 : wantN, count = n * Math.round(24 / n);
   var map = genMap(count), i, p;
   var owners = [];
   for (i = 0; i < count; i++) owners.push(i % n);
@@ -366,7 +415,8 @@ function newGame() {
   S = { n: n, cellArea: map.cellArea, areas: map.areas, order: order, turn: 0, stock: stock,
         persona: persona, grudge: grudge,
         last: null, note: '', over: false, winner: -1 };
-  sel = -1;
+  if (R) { S.rl = R.level; S.cards = R.cards.slice(); S.used = {}; S.truce = -1; S.sure = false; S.rebel = -1; }
+  sel = -1; aim = '';
   showGame();
   layout(); save(); render(); kick();
 }
@@ -407,15 +457,31 @@ function group(p) {
 function income(p) {
   var n = group(p);
   S.areas.forEach(function (a) { if (a.castle && a.owner === p) n++; });
+  if (p === 0 && has('supply')) n += 2;
   return n;
 }
 
 function roll(n) { var r = []; while (n-- > 0) r.push(1 + rnd(6)); return r; }
 function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
 
+/* 這一局是不是 roguelike、手上有沒有這張卡 */
+function has(id) { return !!(S && S.rl && S.cards.indexOf(id) >= 0); }
+/* 有人被消滅或統一全圖了嗎(me:剛剛動手的那一家) */
+function judge(me) {
+  if (!alive(0)) { S.over = true; S.winner = me; }
+  else if (S.areas.every(function (a) { return a.owner === S.areas[0].owner; })) { S.over = true; S.winner = S.areas[0].owner; }
+}
+
 function attack(f, t) {
-  var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice);
-  var win = sum(ra) > sum(rd), me = A.owner;
+  var A = S.areas[f], D = S.areas[t], ra = roll(A.dice), rd = roll(D.dice + (D.owner === 0 && has('wall') ? 1 : 0));
+  var me = A.owner;
+  if (me === 0 && S.sure) {
+    // 奇襲:一直擲到贏為止;真的擲不出來(顆數差太多)就直接給最好的結果
+    for (var tries = 0; tries < 200 && sum(ra) <= sum(rd); tries++) { ra = roll(A.dice); rd = roll(D.dice); }
+    if (sum(ra) <= sum(rd)) { ra = ra.map(function () { return 6; }); rd = rd.map(function () { return 1; }); }
+    S.sure = false; S.used.sure = true;
+  }
+  var win = sum(ra) > sum(rd);
   var L = { f: f, t: t, a: me, d: D.owner, ra: ra, rd: rd, win: win };
   S.last = L; S.note = ''; sel = -1;
   if (S.grudge) S.grudge[D.owner] = me;       // 記仇的電腦會記得誰打過他
@@ -423,8 +489,7 @@ function attack(f, t) {
     if (win) { D.owner = me; D.dice = A.dice - 1; }
     A.dice = 1;
     sel = (me === 0 && win && D.dice > 1) ? t : -1;      // 打贏就接著選新占的區,方便連續進攻
-    if (!alive(0)) { S.over = true; S.winner = me; }
-    else if (S.areas.every(function (a) { return a.owner === me; })) { S.over = true; S.winner = me; }
+    judge(me);
     if (S.over) sel = -1;
     busy = false;
     save(); render();
@@ -469,7 +534,7 @@ function flash(id, win) {
 
 function popRow(p, n) {
   var row = el('div', 'side'), who = el('span', 'who', nameOf(p)), dice = el('div', 'dice');
-  who.style.background = COLORS[p];
+  who.style.background = col(p);
   for (var k = 0; k < n; k++) {
     var die = el('span', 'die');
     for (var j = 0; j < 9; j++) die.appendChild(el('i'));
@@ -507,7 +572,7 @@ function showBattle(L, done) {
     clearInterval(popIv); popIv = null;
     rowA.classList.add(L.win ? 'won' : 'lost');
     rowD.classList.add(L.win ? 'lost' : 'won');
-    (L.win ? rowA : rowD).style.background = COLORS[L.win ? L.a : L.d] + '40';      // 贏的那一排鋪上贏家的顏色
+    (L.win ? rowA : rowD).style.background = col(L.win ? L.a : L.d) + '40';      // 贏的那一排鋪上贏家的顏色
     popSkip = finish;
     popT = setTimeout(finish, holdMs);
   }
@@ -547,13 +612,14 @@ function endTurn() {
   }
   if (S.stock[p] > MAXSTOCK) S.stock[p] = MAXSTOCK;
   S.note = '';
-  S.last = null; sel = -1;
+  S.last = null; sel = -1; aim = '';
   busy = true; gain = {}; gainLeft = plan.length;
   render();
   var stepMs = Math.min(130, 1800 / Math.max(1, plan.length));
   function finish() {
     gain = null; busy = false;
     do { S.turn = (S.turn + 1) % S.order.length; } while (!alive(cur()));
+    if (cur() === 0 && S.rl) S.truce = -1;                 // 同盟只維持到你的下一回合開始
     save(); render(); kick();
     if (cur() === 0 && p !== 0) nudge();
   }
@@ -569,6 +635,109 @@ function endTurn() {
     timer = setTimeout(step, stepMs);
   }
   timer = setTimeout(step, 800);          // 先停一下,看清楚這次要補幾顆
+}
+
+/* ---------- roguelike:關卡和卡片 ---------- */
+
+function saveRun() { try { if (R) localStorage.setItem(KEY_RUN, JSON.stringify(R)); else localStorage.removeItem(KEY_RUN); } catch (e) { /* 存不了就算了 */ } }
+function startRun() { R = { level: 1, cards: [], offer: null }; showPick(); }
+function showPick() {
+  clearTimeout(timer); timer = null;
+  closePop();
+  S = null; localStorage.removeItem(KEY);
+  if (!R.offer) R.offer = shuffle(Object.keys(CARDS).filter(function (id) { return R.cards.indexOf(id) < 0; })).slice(0, 3);
+  saveRun();
+  document.getElementById('setup').hidden = true;
+  document.getElementById('game').hidden = true;
+  document.getElementById('pick').hidden = false;
+  document.getElementById('lnkNew').hidden = false;
+  document.getElementById('pickTitle').textContent = '第 ' + R.level + ' / ' + LEVELS + ' 關:' + (R.level + 1) + ' 人';
+  document.getElementById('pickNote').textContent = '選一張卡片帶進這一關,之後每一關都能用。' +
+    (R.cards.length ? '已經有:' + R.cards.map(function (id) { return CARDS[id].name; }).join('、') + '。' : '');
+  var box = document.getElementById('offer');
+  box.textContent = '';
+  R.offer.forEach(function (id) {
+    var b = el('button');
+    b.type = 'button'; b.dataset.id = id;
+    b.appendChild(el('strong', '', CARDS[id].name)); b.appendChild(el('span', '', CARDS[id].desc));
+    box.appendChild(b);
+  });
+  window.scrollTo(0, 0);
+}
+
+/* 增援:馬上把骰子隨機補進你的各區,放不下的存起來 */
+function reinforce() {
+  var left = income(0) + S.stock[0], put = 0;
+  while (left > 0) {
+    var open = S.areas.filter(function (a) { return a.owner === 0 && a.dice < cap(a); });
+    if (!open.length) break;
+    pick(open).dice++; left--; put++;
+  }
+  S.stock[0] = Math.min(MAXSTOCK, left);
+  return put;
+}
+
+/* 按下手上的卡片 */
+function cardClick(id) {
+  var c = CARDS[id];
+  if (!c || !S || !S.rl) return;
+  var can = !c.passive && !S.used[id] && !busy && !S.over && cur() === 0;
+  if (!can) {
+    S.note = c.name + ':' + c.desc + (c.passive ? '' : S.used[id] ? '(這一關用過了)' : '');
+  } else if (c.aim) {
+    aim = aim === id ? '' : id; sel = -1;
+    S.note = aim ? c.name + ':' + c.aim + '再按一次卡片取消。' : '';
+  } else if (id === 'sure') {
+    S.sure = !S.sure; aim = '';
+    S.note = S.sure ? '奇襲:你的下一次進攻一定成功。再按一次取消。' : '';
+  } else if (id === 'reinforce') {
+    S.used[id] = true; aim = '';
+    S.note = '增援:補了 ' + reinforce() + ' 顆骰子。';
+    save();
+  }
+  render();
+}
+
+/* 瞄準中的卡片點到了地圖上的一區(-1 = 沒點到) */
+function useAim(id) {
+  var c = CARDS[aim], a = id >= 0 ? S.areas[id] : null, who;
+  function no() { S.note = c.name + ':' + c.aim + '再按一次卡片取消。'; render(); }
+  if (!a) return no();
+  if (aim === 'rebel') {
+    if (a.owner === 0 || !a.adj.some(function (x) { return S.areas[x].owner === 0; })) return no();
+    S.note = '反叛:' + nameOf(a.owner) + '的一區投靠你了。';
+    a.owner = 0;
+  } else if (aim === 'uprise') {
+    if (a.owner === 0 || a.owner === S.rebel) return no();
+    if (S.rebel < 0) {
+      // 義軍是多出來的一家:排在最後出手,打法像莽夫
+      S.rebel = S.n; S.n++;
+      S.stock[S.rebel] = 0; S.persona[S.rebel] = 'rash'; S.grudge[S.rebel] = -1; S.order.push(S.rebel);
+    }
+    S.note = '起義:' + nameOf(a.owner) + '的一區獨立成義軍。';
+    a.owner = S.rebel; a.dice = Math.min(cap(a), a.dice * 2);
+  } else if (aim === 'ally') {
+    if (a.owner === 0) return no();
+    S.truce = a.owner;
+    S.note = '同盟:' + nameOf(a.owner) + '在你下一回合之前不會進攻你。';
+  } else if (aim === 'full') {
+    if (a.owner !== 0 || a.dice >= cap(a)) return no();
+    a.dice = cap(a);
+    S.note = '滿編:這一區補到 ' + a.dice + ' 顆。';
+  } else if (aim === 'fort') {
+    if (a.owner !== 0 || a.castle) return no();
+    a.castle = true;
+    S.note = '築城:這一區變成城堡了。';
+  } else if (aim === 'plague') {
+    if (a.owner === 0) return no();
+    who = a.owner;
+    S.areas.forEach(function (x) { if (x.owner === who && x.dice > 1) x.dice--; });
+    S.note = '瘟疫:' + nameOf(who) + '的每一區都少了 1 顆。';
+  }
+  S.used[aim] = true; aim = ''; S.last = null;
+  judge(0);
+  save(); render();
+  flash(id, true);
 }
 
 /* ---------- 電腦 ---------- */
@@ -607,6 +776,7 @@ function aiStep() {
     A.adj.forEach(function (t) {
       var D = S.areas[t];
       if (D.owner === p) return;
+      if (D.owner === 0 && S.truce === p) return;           // 同盟:這一輪不打你
       var diff = A.dice - D.dice, key = f + '>' + t, ok;
       if (kind === 'rash') ok = diff >= 0 || (diff === -1 && flip(key, 0.5));
       else if (kind === 'safe') ok = diff >= 2 || (A.dice === cap(A) && diff >= 1);
@@ -693,7 +863,7 @@ function draw() {
   }
   S.areas.forEach(function (a, id) {
     // 變暗用混色而不是半透明,不然六角格之間會露出接縫
-    ctx.fillStyle = ctx.strokeStyle = bright && !bright[id] ? faded(COLORS[a.owner]) : COLORS[a.owner];
+    ctx.fillStyle = ctx.strokeStyle = bright && !bright[id] ? faded(col(a.owner)) : col(a.owner);
     ctx.lineWidth = 2;
     // 一區只畫一次(整區的六角格放進同一條路徑)。一格一格各畫一次的話,
     // 有些手機瀏覽器在畫布剛換大小時會漏掉底色、把線畫歪
@@ -759,7 +929,7 @@ function shadow(x, y, rx) {
    顏色跟著該區走;補骰子時新補的那幾片是黃色 */
 function drawBlocks(a, x, y, fresh) {
   var TW = 34, H = 12;
-  var body = mix(COLORS[a.owner], [0, 0, 0], 0.42), shine = mix(COLORS[a.owner], [255, 255, 255], 0.25);
+  var body = mix(col(a.owner), [0, 0, 0], 0.42), shine = mix(col(a.owner), [255, 255, 255], 0.25);
   var side = a.castle ? 24 : 0;
   var left = x - (TW + 8 + numWidth(a.dice)) / 2, base = y + a.dice * H / 2;
   shadow(left + TW / 2, base + 2, TW / 2 + 5 + side);
@@ -797,21 +967,24 @@ function render() {
   box.textContent = '';
   S.order.forEach(function (p, i) {
     var chip = el('div', 'chip' + (i === S.turn && !S.over ? ' turn' : '') + (alive(p) ? '' : ' dead'));
-    var dot = el('span', 'dot'); dot.style.background = COLORS[p];
+    var dot = el('span', 'dot'); dot.style.background = col(p);
     chip.appendChild(dot);
     chip.appendChild(document.createTextNode(nameOf(p)));
     chip.appendChild(el('b', '', income(p)));
     if (S.stock[p] > 0) chip.appendChild(el('small', '', '+' + S.stock[p]));
+    if (S.rl && S.truce === p) chip.appendChild(el('small', '', '盟'));
     box.appendChild(chip);
   });
 
   var status = document.getElementById('status'), text;
-  if (S.over) text = S.winner === 0 ? '你占領了全部區域,獲勝!' : '你被消滅了。按「新遊戲」再來一局。';
+  var won = S.over && S.winner === 0, more = won && S.rl && S.rl < LEVELS;
+  if (S.over && S.rl) text = more ? '第 ' + S.rl + ' 關過關!' : won ? '你打贏了 6 人的最後一關,Roguelike 通關!' : '你被消滅了,止步第 ' + S.rl + ' 關。';
+  else if (S.over) text = S.winner === 0 ? '你占領了全部區域,獲勝!' : '你被消滅了。按「新遊戲」再來一局。';
   else text = S.note || '';      // 平常是空的,只有點了不能進攻的區域時才提示
   status.textContent = text;
   if (gain && !S.over) {
     var sup = el('div', 'supply'), who = el('span', 'who', '增援'), tray = el('span', 'tray');
-    who.style.background = COLORS[cur()];
+    who.style.background = col(cur());
     for (var k = 0; k < gainLeft; k++) tray.appendChild(el('i'));
     sup.appendChild(who); sup.appendChild(el('b', '', '×' + gainLeft)); sup.appendChild(tray);
     if (S.stock[cur()] > 0) sup.appendChild(el('small', '', '存 ' + S.stock[cur()]));
@@ -821,7 +994,19 @@ function render() {
 
   var btn = document.getElementById('btnEnd');
   btn.disabled = busy || (!S.over && cur() !== 0);
-  btn.textContent = S.over ? '新遊戲' : '結束回合';
+  btn.textContent = more ? '下一關(' + (S.rl + 2) + ' 人)' : S.over ? '新遊戲' : '結束回合';
+
+  var hand = document.getElementById('hand');
+  hand.hidden = !S.rl;
+  hand.textContent = '';
+  if (S.rl) {
+    hand.appendChild(el('span', 'lv', '第 ' + S.rl + '/' + LEVELS + ' 關'));
+    S.cards.forEach(function (id) {
+      var c = CARDS[id], b = el('button', c.passive ? '' : S.used[id] ? 'spent' : aim === id || (id === 'sure' && S.sure) ? 'use on' : 'use', c.name);
+      b.type = 'button'; b.dataset.id = id;
+      hand.appendChild(b);
+    });
+  }
 }
 
 /* 開局畫面:選人數。進到遊戲後就不顯示了 */
@@ -830,11 +1015,13 @@ function showSetup() {
   closePop();
   document.getElementById('setup').hidden = false;
   document.getElementById('game').hidden = true;
+  document.getElementById('pick').hidden = true;
   document.getElementById('lnkNew').hidden = true;
   renderSeg();
 }
 function showGame() {
   document.getElementById('setup').hidden = true;
+  document.getElementById('pick').hidden = true;
   document.getElementById('game').hidden = false;
   document.getElementById('lnkNew').hidden = false;
 }
@@ -842,6 +1029,7 @@ function renderSeg() {
   Array.prototype.forEach.call(document.querySelectorAll('#segN button'), function (b) {
     b.setAttribute('aria-pressed', String(+b.dataset.n === wantN));
   });
+  document.getElementById('btnStart').textContent = wantN ? '開始' : '開始(從 2 人打到 6 人)';
 }
 
 /* ---------- 操作 ---------- */
@@ -863,6 +1051,7 @@ board.addEventListener('click', function (e) {
   if (busy || S.over || cur() !== 0) return;
   S.note = '';
   var id = hit(e);
+  if (aim) { useAim(id); return; }
   if (id < 0) sel = -1;
   else if (S.areas[id].owner === 0) {
     if (S.areas[id].dice < 2) { sel = -1; S.note = '只有 1 顆骰子的區域不能進攻'; }
@@ -876,11 +1065,26 @@ board.addEventListener('click', function (e) {
 document.getElementById('pop').addEventListener('click', function () { if (popSkip) popSkip(); });
 document.getElementById('btnEnd').addEventListener('click', function () {
   if (busy) return;
-  if (S.over) showSetup();
+  if (S.over && S.rl && S.winner === 0 && S.rl < LEVELS && R) { R.level = S.rl + 1; R.offer = null; showPick(); }
+  else if (S.over) { R = null; saveRun(); showSetup(); }
   else if (cur() === 0) endTurn();
 });
 document.getElementById('lnkNew').addEventListener('click', function (e) { e.preventDefault(); showSetup(); });
-document.getElementById('btnStart').addEventListener('click', newGame);
+document.getElementById('btnStart').addEventListener('click', function () {
+  R = null; saveRun();
+  if (wantN) newGame(); else startRun();
+});
+document.getElementById('offer').addEventListener('click', function (e) {
+  var b = e.target.closest('button');
+  if (!b || !R || R.cards.indexOf(b.dataset.id) >= 0) return;
+  R.cards.push(b.dataset.id); R.offer = null;
+  saveRun();
+  newGame();
+});
+document.getElementById('hand').addEventListener('click', function (e) {
+  var b = e.target.closest('button');
+  if (b) cardClick(b.dataset.id);
+});
 localStorage.removeItem('dice.style'); localStorage.removeItem('dice.style2');      // 試用樣式時留下的設定
 
 (function () {
@@ -890,6 +1094,9 @@ localStorage.removeItem('dice.style'); localStorage.removeItem('dice.style2');  
     b.type = 'button'; b.dataset.n = n;
     seg.appendChild(b);
   }
+  var rl = el('button', '', 'Roguelike');
+  rl.type = 'button'; rl.dataset.n = 0;
+  seg.appendChild(rl);
   seg.addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
@@ -899,7 +1106,10 @@ localStorage.removeItem('dice.style'); localStorage.removeItem('dice.style2');  
   });
 })();
 
-if (restore()) { showGame(); layout(); render(); kick(); }
+try { R = JSON.parse(localStorage.getItem(KEY_RUN)); } catch (e) { R = null; }
+if (R && !(R.level >= 1 && R.level <= LEVELS && Array.isArray(R.cards))) R = null;
+if (restore() && (!S.rl || R)) { showGame(); layout(); render(); kick(); }
+else if (R) showPick();
 else showSetup();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
