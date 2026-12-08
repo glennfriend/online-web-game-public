@@ -192,14 +192,14 @@
   }
 
   /** 隨機產生一個合規、還算合理的陣形。回傳 { pos: type } */
-  function randomLayout(side, rng) {
+  function randomLayout(side, rng, style) {
     rng = rng || Math.random;
     var B = function (back, c) { return P(side, 5 - back, c); };    // back 0 = 最後一列
     var out = {}, pool = [], t, i;
     for (t = 1; t <= 9; t++) for (i = 0; i < COUNT[t]; i++) pool.push(t);
     var fc = rng() < 0.5 ? 1 : 3;
     out[B(0, fc)] = FLAG;
-    var mineSpots = rng() < 0.7
+    var mineSpots = rng() < (style === 'tri' ? 1 : style === 'open' ? 0 : 0.7)
       ? [B(1, fc), B(0, fc - 1), B(0, fc + 1)]
       : shuffle([B(1, 0), B(1, 1), B(1, 2), B(1, 3), B(1, 4), B(0, 0), B(0, 2), B(0, 4)], rng).slice(0, 3);
     mineSpots.forEach(function (p) { out[p] = MINE; });
@@ -218,6 +218,13 @@
     shuffle(pool, rng);
     free.forEach(function (q, idx) { out[q] = pool[idx]; });
     return out;
+  }
+
+  /** 電腦用的陣形:軍旗一定有三顆地雷圍住,只有工兵挖得開 */
+  function smartLayout(side, rng) { return randomLayout(side, rng, 'tri'); }
+  /** 這種性格的電腦要用的陣形:會守家的用圍好的,其他照舊隨機 */
+  function aiLayout(side, persona, rng) {
+    return PERSONAS[persona] && PERSONAS[persona].fort ? smartLayout(side, rng) : randomLayout(side, rng);
   }
 
   function validLayout(side, layout) {
@@ -367,6 +374,8 @@
   function move(state, from, to) {
     var board = state.board, a = board[from], d = board[to];
     var ev = { from: from, to: to, result: 'move', attacker: a, defender: d, commanderDied: [], eliminated: [], path: path(board, from, to) };
+    // 在鐵路上轉彎的只可能是工兵:大家都看得到這一步,所以它的身分等於公開了
+    if (a.type === 1 && station[from] && roadAdj[from].indexOf(to) < 0 && legalMoves(board, from, 5).indexOf(to) < 0) a.known = 1;
     a.moved = true;
     state.lastMove[a.side] = { from: from, to: to };
     if (!d) {
@@ -433,13 +442,15 @@
   //   hunt   會不會追著打得贏的棋跑、躲開確定打不贏的棋
   //   team   會不會和隊友合作(幫隊友守軍旗、派小棋去試探沒看過的棋)
   //   look   會不會提前算敵棋還要幾步能奪旗,早一點回防、擋路
+  //   sap    會不會提防沒看過的棋其實是工兵(地雷擋不住它)
+  //   fort   多重視守家:派棋駐守軍旗前面的行營、地雷兩旁的守衛不離開崗位(0 = 不守)
   var PERSONAS = {
-    kid:     { name: '小朋友', memory: false, count: false, plan: false, deep: false, bluff: false, aggr: 1.0, fear: 0.4, loss: 0.7, noise: 9,   guard: 0.004, home: 0,    hunt: false, team: false, look: false },
-    warrior: { name: '戰士',   memory: true,  count: false, plan: false, deep: false, bluff: false, aggr: 2.5, fear: 0.3, loss: 0.5, noise: 1.2, guard: 1,     home: 0,    hunt: true,  team: false, look: false },
-    keeper:  { name: '守門員', memory: true,  count: true,  plan: false, deep: false, bluff: false, aggr: 0.4, fear: 1.5, loss: 1.2, noise: 1.0, guard: 1.5,   home: 0.25, hunt: true,  team: true,  look: true },
-    math:    { name: '數學家', memory: true,  count: true,  plan: true,  deep: false, bluff: false, aggr: 1.0, fear: 1.0, loss: 1.0, noise: 0.6, guard: 1,     home: 0,    hunt: true,  team: true,  look: true },
-    fox:     { name: '老狐狸', memory: true,  count: true,  plan: true,  deep: false, bluff: true,  aggr: 1.1, fear: 0.9, loss: 1.0, noise: 0.8, guard: 1,     home: 0,    hunt: true,  team: true,  look: true },
-    master:  { name: '大師',   memory: true,  count: true,  plan: true,  deep: true,  bluff: true,  aggr: 1.2, fear: 0.75, loss: 0.9, noise: 0.2, guard: 1.2,  home: 0,    hunt: true,  team: true,  look: true }
+    kid:     { name: '小朋友', memory: false, count: false, plan: false, deep: false, bluff: false, aggr: 1.0, fear: 0.4, loss: 0.7, noise: 9,   guard: 0.004, home: 0,    hunt: false, team: false, look: false, sap: false, fort: 0 },
+    warrior: { name: '戰士',   memory: true,  count: false, plan: false, deep: false, bluff: false, aggr: 2.5, fear: 0.3, loss: 0.5, noise: 1.2, guard: 1,     home: 0,    hunt: true,  team: false, look: false, sap: false, fort: 0 },
+    keeper:  { name: '守門員', memory: true,  count: true,  plan: false, deep: false, bluff: false, aggr: 0.4, fear: 1.5, loss: 1.2, noise: 1.0, guard: 1.5,   home: 0.25, hunt: true,  team: true,  look: true, sap: true, fort: 25 },
+    math:    { name: '數學家', memory: true,  count: true,  plan: true,  deep: false, bluff: false, aggr: 1.0, fear: 1.0, loss: 1.0, noise: 0.6, guard: 1,     home: 0,    hunt: true,  team: true,  look: true, sap: true, fort: 25 },
+    fox:     { name: '老狐狸', memory: true,  count: true,  plan: true,  deep: false, bluff: true,  aggr: 1.1, fear: 0.9, loss: 1.0, noise: 0.8, guard: 1,     home: 0,    hunt: true,  team: true,  look: true, sap: true, fort: 25 },
+    master:  { name: '大師',   memory: true,  count: true,  plan: true,  deep: true,  bluff: true,  aggr: 1.2, fear: 0.75, loss: 0.9, noise: 0.2, guard: 1.2,  home: 0,    hunt: true,  team: true,  look: true, sap: true, fort: 25 }
   };
   var PERSONA_IDS = ['kid', 'warrior', 'keeper', 'math', 'fox', 'master'];
 
@@ -651,8 +662,7 @@
       var f0 = board[p];
       if (f0 && f0.type === FLAG && team(f0.side) === mine && (f0.side === side || per.team)) flags.push([p, f0.side === side ? 1 : 0.6]);
     }
-    function stepsToFlag(h) {
-      var dig = per.memory && board[h].known === 1;
+    function stepsToFlag(h, dig) {
       var d = new Int8Array(N).fill(99), queue = [h], qi, best = [], k;
       for (k = 0; k < flags.length; k++) best.push(99);
       d[h] = 0;
@@ -662,7 +672,10 @@
         if (!q) { if (dc < d[x]) { d[x] = dc; queue.push(x); } return true; }
         if (team(q.side) !== mine || camp[x]) return false;
         if (q.type === FLAG) { for (var f = 0; f < flags.length; f++) if (flags[f][0] === x && dc < best[f]) best[f] = dc; return false; }
-        if (q.type === MINE && !dig) return false;
+        if (q.type === MINE) {                                    // 工兵挖地雷不用多花一步
+          if (dig && dc < d[x]) { d[x] = dc; queue.push(x); }
+          return false;
+        }
         if (dc + 1 < d[x]) { d[x] = dc + 1; queue.push(x); }       // 要先打掉這顆棋:多算一步
         return false;
       }
@@ -685,9 +698,14 @@
       for (var a = 0; a < list.length; a++) {
         var h = list[a], e = board[h];
         if (!e || team(e.side) === mine) continue;                   // 假裝走完之後,這顆已經被吃掉了
-        var t = stepsToFlag(h), mob = 0, b = beliefs[h];
+        // 沒看過的棋也可能是工兵:地雷擋不住它,照它是工兵的機率另外算一次
+        var mob = 0, b = beliefs[h], ps = per.sap ? prob(h, 1) : per.memory && e.known === 1 ? 1 : 0;
         for (var k = 0; k < b.length; k++) if (b[k][0] <= BOMB) mob += b[k][1];
-        for (k = 0; k < flags.length; k++) if (t[k] <= 5) sum += URGENT[t[k]] * mob * flags[k][1];
+        var t = ps < 1 ? stepsToFlag(h, false) : null, td = ps > 0 ? stepsToFlag(h, true) : null;
+        for (k = 0; k < flags.length; k++) {
+          if (t && t[k] <= 5) sum += URGENT[t[k]] * (mob - ps) * flags[k][1];
+          if (td && td[k] <= 5) sum += URGENT[td[k]] * ps * flags[k][1];
+        }
       }
       return sum;
     }
@@ -695,6 +713,25 @@
     if (per.look && flags.length) {
       for (var hh in beliefs) if (flagRisk([+hh]) > 0) raiders.push(+hh);
       riskNow = flagRisk(raiders);
+    }
+
+    // 守家:軍旗前面的行營要有人駐守,地雷兩旁的守衛不離開崗位。
+    // 這樣對方的工兵碰不到地雷,要先拿大棋來拆守衛,而行營裡的棋可以吃回去。
+    var fortCamp = -1, posts = {};
+    if (per.fort) for (p = 0; p < N; p++) {
+      var ff = board[p];
+      if (!ff || ff.side !== side || ff.type !== FLAG) continue;
+      var fcol = cells[p].lc;
+      fortCamp = P(side, 3, fcol);
+      posts[P(side, 4, fcol - 1)] = 1; posts[P(side, 4, fcol + 1)] = 1;
+    }
+    function fort(me, from, to) {
+      var v = 0;
+      if (me.type === 1 || me.type > 8) return from === fortCamp || posts[from] ? 0 : to === fortCamp ? -6 : 0;
+      if (to === fortCamp) v += per.fort * (me.type >= 4 && me.type <= 7 ? 1 : 0.4);
+      if (from === fortCamp) v -= per.fort * (board[to] && posts[to] ? 0 : 1);
+      if (posts[from] && !me.moved) v -= per.fort * 0.8;
+      return v;
     }
 
     var best = null, bestScore = -Infinity;
@@ -755,6 +792,7 @@
           board[to] = was; board[p] = me;
           s += (riskNow - after) * per.guard;
         } else s += guard(me, to) * per.guard;
+        if (fortCamp >= 0) s += fort(me, p, to);
         if (last && last.from === to && last.to === p) s -= 4;   // 不要來回踱步
         s += rng() * per.noise;
         if (s > bestScore) { bestScore = s; best = { from: p, to: to }; }
@@ -776,7 +814,7 @@
       state.board.forEach(function (q) { if (q && q.id >= nextId) nextId = q.id + 1; });
       return (state.board[pos] = piece(side, type));
     },
-    canPlace: canPlace, randomLayout: randomLayout, validLayout: validLayout,
+    canPlace: canPlace, randomLayout: randomLayout, smartLayout: smartLayout, aiLayout: aiLayout, validLayout: validLayout,
     newGame: newGame, legalMoves: legalMoves, battle: battle, move: move, chooseMove: chooseMove
   };
   return api;

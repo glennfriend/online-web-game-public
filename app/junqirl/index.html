@@ -778,7 +778,7 @@
     for (k in layout) copy[k] = layout[k];
     var pool = shuffled(LEVELS[run.level].who), lay = [copy, null, null, null];
     personas = [null, 'math', 'math', 'math'];
-    foes.forEach(function (s, i) { personas[s] = pool[i]; lay[s] = J.randomLayout(s); });
+    foes.forEach(function (s, i) { personas[s] = pool[i]; lay[s] = J.aiLayout(s, pool[i]); });
     state = J.newGame(lay, 0, personas);
     notes = {}; seen = {}; morgue = []; told = ''; run.uses = {}; armed = false; target = '';
 

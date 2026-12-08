@@ -6,7 +6,7 @@
  *   node tools/junqi-ai/lab4.js rl2 <A> <B> <盤數>     軍棋 RL 的一對二:兩個 A 圍攻一個 B(rl3 是三個 A)
  *
  * 對手的寫法:性格的名字(kid、warrior、keeper、math、fox、master)。
- * 後面加「-」是舊版(不追擊、不合作、不多想一步),例如 math-。
+ * 後面加「-」是舊版(不追擊、不合作、不多想一步、不防工兵、不守家),例如 math-。
  * 也可以只關掉幾項:math-hunt、math-team、math-look、math-hunt-look。
  * 用「+設定=值」改某一項設定,例如 math+fear=1.5、kid+hunt=true。
  */
@@ -28,7 +28,7 @@ function persona(J, spec) {
   if (!base) throw new Error('沒有這種性格:' + parts[0]);
   for (k in base) out[k] = base[k];
   sets.slice(1).forEach(function (kv) { kv = kv.split('='); out[kv[0]] = kv[1] === 'true' ? true : kv[1] === 'false' ? false : +kv[1]; });
-  if (parts.length === 2 && parts[1] === '') { out.hunt = out.team = out.look = false; return out; }
+  if (parts.length === 2 && parts[1] === '') { out.hunt = out.team = out.look = out.sap = false; out.fort = 0; return out; }
   parts.slice(1).forEach(function (f) { out[f] = false; });
   return out;
 }
@@ -47,7 +47,11 @@ function run(mode, specA, specB, games) {
     var who = [null, null, null, null], lay = [null, null, null, null];
     seatsA.forEach(function (s) { who[s] = swap ? B : A; });
     seatsB.forEach(function (s) { who[s] = swap ? A : B; });
-    seatsA.concat(seatsB).forEach(function (s) { lay[s] = J.randomLayout(s, rng); });
+    // LAYA、LAYB=smart:那一邊改用電腦的新陣形(預設是隨機陣形)
+    seatsA.concat(seatsB).forEach(function (s) {
+      var style = process.env[who[s] === A ? 'LAYA' : 'LAYB'];
+      lay[s] = style === 'smart' ? J.smartLayout(s, rng) : J.randomLayout(s, rng, style);
+    });
     var seats = seatsA.concat(seatsB).sort();
     var state = J.newGame(lay, seats[(g >> 1) % seats.length]);      // 每兩盤換一個人先走
     while (!state.over && state.plies < 3000) {

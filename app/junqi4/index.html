@@ -732,7 +732,7 @@
       personas[s] = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
       WHO[s] = SEAT[s] + J.PERSONAS[personas[s]].name;
     }
-    state = J.newGame([copy, J.randomLayout(1), J.randomLayout(2), J.randomLayout(3)], 0, personas);
+    state = J.newGame([copy, J.aiLayout(1, personas[1]), J.aiLayout(2, personas[2]), J.aiLayout(3, personas[3])], 0, personas);
     sel = -1; dests = []; lastEv = null; busy = false; notes = {};
     $('setup').hidden = true; $('game').hidden = false; $('lnkRestart').hidden = false; $('restartRow').hidden = true;
     $('btnAgain').hidden = true;
