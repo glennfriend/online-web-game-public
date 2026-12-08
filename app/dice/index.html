@@ -215,7 +215,7 @@ var CARDS = {
   quake:     { name: '地震', desc: '點任何一區當震央:震央和它相鄰的每一區都少 2 顆骰子(最少剩 1 顆),你自己的區域也算。', aim: '點震央那一區,它和旁邊的區域都會少 2 顆。' },
   loot:      { name: '劫掠', desc: '按下之後,這一回合你每攻下一區就多存 1 顆骰子,結束回合時一起補上。', now: true },
   grit:      { name: '不屈', desc: '按下之後,這一回合你進攻失敗時,進攻的那一區留下一半的骰子,不會只剩 1 顆。', now: true },
-  reinforce: { name: '增援', desc: '馬上補一次骰子,數量和結束回合時一樣。', now: true },
+  reinforce: { name: '增援', desc: '馬上補一次骰子,數量和結束回合時一樣,補完還可以繼續進攻。', now: true },
   sure:      { name: '奇襲', desc: '按下之後,你的下一次進攻一定成功,不用擲骰子。', now: true },
   supply:    { name: '補給', desc: '每次結束回合多補 2 顆骰子。', passive: true },
   wall:      { name: '鐵壁', desc: '按下之後,到你下一回合開始之前,你的區域被進攻時都多擲 1 顆骰子防守。', now: true }
@@ -611,7 +611,22 @@ function showBattle(L, done) {
 
 /* 回合結束:先決定每一顆補在哪,再一顆一顆放到地圖上 */
 function endTurn() {
-  var p = cur(), g = income(p), plan = [], add = {}, ids = [];
+  var p = cur();
+  if (p === 0) S.loot = S.grit = false;                    // 劫掠、不屈只管這一回合
+  supply(p, function () {
+    do { S.turn = (S.turn + 1) % S.order.length; } while (!alive(cur()));
+    if (cur() === 0 && S.rl) {
+      S.truce = -1; S.wall = false;                          // 同盟、鐵壁只維持到你的下一回合開始
+      S.areas.forEach(function (a) { if (a.sick) a.sick--; });   // 瘟疫過了一回合
+    }
+    save(); render(); kick();
+    if (cur() === 0 && p !== 0) nudge();
+  });
+}
+
+/* 幫 p 補一次骰子(結束回合和「增援」卡片共用):排出來、一顆一顆發到地圖上,發完呼叫 done(補了幾顆) */
+function supply(p, done) {
+  var g = income(p), plan = [], add = {}, ids = [];
   S.areas.forEach(function (a, id) { if (a.owner === p) ids.push(id); });
   S.stock[p] += g;
   // 城堡是重要據點:每座先各補 1 顆,剩下的才跟其他區域一起隨機發
@@ -629,20 +644,11 @@ function endTurn() {
   if (S.stock[p] > MAXSTOCK) S.stock[p] = MAXSTOCK;
   S.note = '';
   S.last = null; sel = -1; aim = '';
-  if (p === 0) S.loot = S.grit = false;                    // 劫掠、不屈只管這一回合
-  busy = true; gain = {}; gainLeft = plan.length;
+  var total = plan.length;
+  busy = true; gain = {}; gainLeft = total;
   render();
   var stepMs = Math.min(130, 1800 / Math.max(1, plan.length));
-  function finish() {
-    gain = null; busy = false;
-    do { S.turn = (S.turn + 1) % S.order.length; } while (!alive(cur()));
-    if (cur() === 0 && S.rl) {
-      S.truce = -1; S.wall = false;                          // 同盟、鐵壁只維持到你的下一回合開始
-      S.areas.forEach(function (a) { if (a.sick) a.sick--; });   // 瘟疫過了一回合
-    }
-    save(); render(); kick();
-    if (cur() === 0 && p !== 0) nudge();
-  }
+  function finish() { gain = null; busy = false; done(total); }
   function step() {
     if (!plan.length) { timer = setTimeout(finish, 550); return; }      // 放完後停一下,看清楚補在哪裡
     var id = plan.shift();
@@ -685,18 +691,6 @@ function showPick() {
   window.scrollTo(0, 0);
 }
 
-/* 增援:馬上把骰子隨機補進你的各區,放不下的存起來 */
-function reinforce() {
-  var left = income(0) + S.stock[0], put = 0;
-  while (left > 0) {
-    var open = S.areas.filter(function (a) { return a.owner === 0 && !a.sick && a.dice < cap(a); });
-    if (!open.length) break;
-    pick(open).dice++; left--; put++;
-  }
-  S.stock[0] = Math.min(MAXSTOCK, left);
-  return put;
-}
-
 /* 按下手上的卡片 */
 function cardClick(id) {
   var c = CARDS[id];
@@ -715,9 +709,13 @@ function cardClick(id) {
     S.note = id === 'loot' ? '劫掠:這一回合每攻下一區多存 1 顆骰子。' : id === 'grit' ? '不屈:這一回合進攻失敗時,那一區留下一半的骰子。' : '鐵壁:到你下一回合之前,被進攻時多擲 1 顆防守。';
     save();
   } else if (id === 'reinforce') {
-    S.used[id] = true; aim = '';
-    S.note = '增援:補了 ' + reinforce() + ' 顆骰子。';
-    save();
+    // 和結束回合一樣:先排出要補的骰子,再一顆一顆發到地圖上(黃色的是新補的)
+    S.used[id] = true;
+    supply(0, function (put) {
+      S.note = '增援:補了 ' + put + ' 顆骰子' + (S.stock[0] > 0 ? ',放不下的 ' + S.stock[0] + ' 顆先存著' : '') + '。';
+      save(); render();
+    });
+    return;
   }
   render();
 }
