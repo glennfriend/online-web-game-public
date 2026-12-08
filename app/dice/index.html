@@ -590,9 +590,9 @@ function showBattle(L, done) {
     return sa + ra > sd + rd * 6 || sd + rd >= sa + ra * 6;
   }
   function step() {
-    stopOne();
-    // 已經分出勝負就不用再一顆一顆等,剩下的一次全停
-    if (shown < rounds && decided()) while (shown < rounds) stopOne();
+    // 上一對停完時已經分出勝負:這一拍把剩下的一次全停,不用再一顆一顆等
+    if (shown > 0 && decided()) while (shown < rounds) stopOne();
+    else stopOne();
     if (shown < rounds) popT = setTimeout(step, stepMs);
     else popT = setTimeout(result, stepMs);
   }
