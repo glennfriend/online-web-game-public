@@ -321,7 +321,7 @@
     guard:     { name: '護旗',   desc: '每關一次,我方軍旗被奪時不會輸:來奪旗的那顆敵棋陣亡,軍旗還在。' },
     xray:      { name: '透視',   desc: '輪到你時按下,再點一顆敵棋:看它是什麼,之後一直看得到。每關能用的次數是敵人數 ×2(一對一 2 次、一對二 4 次、一對三 6 次)。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
     para:      { name: '傘兵',   desc: '每關一次,輪到你時按下,再點任何一個空的位置:空投一顆排長到那裡。', uses: 1, target: true, prompt: '點一個空的位置。' },
-    turncoat:  { name: '策反',   desc: '每關一次,輪到你時按下,再點任何一顆敵棋(沒亮出來的也可以):營長以下就變成我方的棋;比營長大、或是炸彈地雷軍旗,策反失敗,但那顆棋會亮出來。', uses: 1, target: true, prompt: '點一顆敵棋,營長以下才策反得動。' },
+    turncoat:  { name: '策反',   desc: '每關可用的次數=敵人數量,輪到你時按下,再點任何一顆敵棋(沒亮出來的也可以):營長以下就變成我方的棋;比營長大、或是炸彈地雷軍旗,策反失敗,但那顆棋會亮出來。', uses: 1, target: true, prompt: '點一顆敵棋,營長以下才策反得動。' },
     veteran:   { name: '老兵',   desc: '我方的棋每在交手中贏 2 次(進攻或防守都算),升一級,最高到軍長。工兵、炸彈、地雷不會升。' },
     march:     { name: '急行軍', desc: '每關 2 次,按下之後這一回合可以連走兩步。', uses: 2 }
   };
@@ -405,7 +405,7 @@
   // 這一關能用幾次:晉升(每個敵人 3 次)和透視(每個敵人 2 次)看敵人數,其他卡片是固定的
   function maxUses(id) {
     var foes = LEVELS[run.level].foes.length;
-    return id === 'promote' ? foes * 3 : id === 'xray' ? foes * 2 : (CARDS[id].uses || 0);
+    return id === 'promote' ? foes * 3 : id === 'xray' ? foes * 2 : id === 'turncoat' ? foes : (CARDS[id].uses || 0);
   }
   function left(id) { return run.uses[id] === undefined ? maxUses(id) : run.uses[id]; }
   function renderHand() {
