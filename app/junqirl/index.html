@@ -321,7 +321,7 @@
     guard:     { name: '護旗',   desc: '每關一次,我方軍旗被奪時不會輸:來奪旗的那顆敵棋陣亡,軍旗還在。' },
     xray:      { name: '透視',   desc: '輪到你時按下,再點一顆敵棋:看它是什麼,之後一直看得到。每關能用的次數是敵人數 ×2(一對一 2 次、一對二 4 次、一對三 6 次)。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
     para:      { name: '傘兵',   desc: '每關一次,輪到你時按下,再點任何一個空的位置:空投一顆排長到那裡。', uses: 1, target: true, prompt: '點一個空的位置。' },
-    turncoat:  { name: '策反',   desc: '每關可用的次數=敵人數量,輪到你時按下,再點任何一顆敵棋(沒亮出來的也可以):營長以下就變成我方的棋;比營長大、或是炸彈地雷軍旗,策反失敗,但那顆棋會亮出來。', uses: 1, target: true, prompt: '點一顆敵棋,營長以下才策反得動。' },
+    turncoat:  { name: '策反',   desc: '每關可用的次數=敵人數量,輪到你時按下,再點任何一顆敵棋(沒亮出來的也可以):旅長以下就變成我方的棋;比旅長大、或是炸彈地雷軍旗,策反失敗,但那顆棋會亮出來。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
     veteran:   { name: '老兵',   desc: '我方的棋每在交手中贏 2 次(進攻或防守都算),升一級,最高到軍長。工兵、炸彈、地雷不會升。' },
     march:     { name: '急行軍', desc: '每關 2 次,按下之後這一回合可以連走兩步。', uses: 2 }
   };
@@ -473,8 +473,8 @@
       if (!pc || pc.side === 0) { setStatus('<b>策反</b>:' + CARDS[id].prompt + '再按一次卡片取消。'); return; }
       // 已經知道是什麼的棋:太大的直接擋下來,不扣次數
       var known = seen[pc.id] || pc.revealed || (memo && memo.exact);
-      if (known && pc.type > 4) { setStatus('<b>策反</b>:這顆是' + J.NAMES[pc.type] + ',只能策反營長以下的棋,換一顆。'); return; }
-      if (pc.type > 4) {
+      if (known && pc.type > 6) { setStatus('<b>策反</b>:這顆是' + J.NAMES[pc.type] + ',只能策反旅長以下的棋,換一顆。'); return; }
+      if (pc.type > 6) {
         // 沒亮出來的棋也能賭:猜錯了卡片照樣用掉,但那顆棋會亮出來
         seen[pc.id] = 1;
         msg = '<b>策反</b>失敗:' + WHO[pc.side] + '的這顆棋是<b>' + J.NAMES[pc.type] + '</b>,策反不動,不過它亮出來了。';
