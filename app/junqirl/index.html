@@ -317,7 +317,7 @@
     sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
     reinforce: { name: '援軍',   desc: '每關一次,輪到你時按下:我方空著的行營多一顆軍長(中央優先)。', uses: 1 },
     armor:     { name: '鐵甲',   desc: '每關一次,我方司令該陣亡時不會死:撞到地雷退回原位;碰到炸彈或對方司令,只有對方陣亡。' },
-    promote:   { name: '晉升',   desc: '輪到你時按下:我方隨機 1 顆棋(排長、連長、營長、團長)升一級。每關能用的次數是敵人數 ×3(一對一 3 次、一對二 6 次、一對三 9 次)。', uses: 3 },
+    promote:   { name: '晉升',   desc: '輪到你時按下:我方隨機 1 顆棋(排長、連長、營長、團長)升一級,大本營裡不能動的棋不會被選到。每關能用的次數是敵人數 ×3(一對一 3 次、一對二 6 次、一對三 9 次)。', uses: 3 },
     guard:     { name: '護旗',   desc: '每關一次,我方軍旗被奪時不會輸:來奪旗的那顆敵棋陣亡,軍旗還在。' },
     xray:      { name: '透視',   desc: '輪到你時按下,再點一顆敵棋:看它是什麼,之後一直看得到。每關能用的次數是敵人數 ×2(一對一 2 次、一對二 4 次、一對三 6 次)。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
     para:      { name: '傘兵',   desc: '每關一次,輪到你時按下,再點任何一個空的位置:空投一顆排長到那裡。', uses: 1, target: true, prompt: '點一個空的位置。' },
@@ -509,12 +509,14 @@
       return '亮出了 ' + n + ' 顆敵棋。';
     }
     if (id === 'promote') {
-      var names = [];
-      shuffled(piecesOf(0).filter(function (q) { return state.board[q].type >= 2 && state.board[q].type <= 5; })).slice(0, 1).forEach(function (q) {
+      var names = [], stuck = {};
+      // 大本營(兩個旗位)裡的棋不能動,升了也沒用,不挑它
+      for (var k = 0; k < 4; k++) { stuck[J.pos(k, 5, 1)] = 1; stuck[J.pos(k, 5, 3)] = 1; }
+      shuffled(piecesOf(0).filter(function (q) { return !stuck[q] && state.board[q].type >= 2 && state.board[q].type <= 5; })).slice(0, 1).forEach(function (q) {
         names.push(J.NAMES[state.board[q].type] + '→' + J.NAMES[state.board[q].type + 1]);
         state.board[q].type++;
       });
-      if (!names.length) { setStatus('<b>晉升</b>:沒有可以升級的棋(排長、連長、營長、團長)。'); return ''; }
+      if (!names.length) { setStatus('<b>晉升</b>:沒有可以升級的棋(排長、連長、營長、團長,大本營裡的不算)。'); return ''; }
       return names.join('、') + '。';
     }
     if (id === 'reinforce') {
