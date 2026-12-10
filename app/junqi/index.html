@@ -378,19 +378,19 @@
 
   /* ---------- 卡片 ---------- */
   var CARDS = {
-    autopsy:   { name: '驗屍',   desc: '我軍和敵棋交手陣亡時(不管誰撞誰),顯示對方那顆棋是什麼,之後一直看得到。' },
-    scout:     { name: '偵察',   desc: '每關一次,輪到你時按下:每個敵人隨機亮出 5 顆棋。', uses: 1 },
-    spy:       { name: '間諜',   desc: '開戰時,顯示每個敵人的司令和軍旗。' },
-    sweeper:   { name: '探雷',   desc: '開戰時,顯示每個敵人的所有地雷。' },
-    reinforce: { name: '援軍',   desc: '每關一次,輪到你時按下:我方空著的行營多一顆軍長(中央優先)。', uses: 1 },
-    armor:     { name: '鐵甲',   desc: '每關一次,我方司令該陣亡時不會死:撞到地雷退回原位;碰到炸彈或對方司令,只有對方陣亡。' },
-    promote:   { name: '晉升',   desc: '輪到你時按下:我方隨機 1 顆棋(排長、連長、營長、團長)升一級,大本營裡不能動的棋不會被選到。每關能用的次數是敵人數 ×3(一對一 3 次、一對二 6 次、一對三 9 次)。', uses: 3 },
-    guard:     { name: '護旗',   desc: '每關一次,我方軍旗被奪時不會輸:來奪旗的那顆敵棋陣亡,軍旗還在。' },
-    xray:      { name: '透視',   desc: '輪到你時按下,再點一顆敵棋:看它是什麼,之後一直看得到。每關能用的次數是敵人數 ×2(一對一 2 次、一對二 4 次、一對三 6 次)。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
-    para:      { name: '傘兵',   desc: '每關一次,輪到你時按下,再點任何一個空的位置:空投一顆排長到那裡。', uses: 1, target: true, prompt: '點一個空的位置。' },
-    turncoat:  { name: '策反',   desc: '每關可用的次數=敵人數量,輪到你時按下,再點任何一顆敵棋(沒亮出來的也可以):旅長以下就變成我方的棋;比旅長大、或是炸彈地雷軍旗,策反失敗,但那顆棋會亮出來。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
-    veteran:   { name: '老兵',   desc: '我方的棋每在交手中贏 2 次(進攻或防守都算),升一級,最高到軍長。工兵、炸彈、地雷不會升。' },
-    march:     { name: '急行軍', desc: '每關 2 次,按下之後這一回合可以連走兩步。', uses: 2 }
+    autopsy:   { name: '驗屍',   desc: '我軍交手陣亡時,亮出對方那顆棋。' },
+    scout:     { name: '偵察',   desc: '每個敵人隨機亮出 5 顆棋。每關 1 次。', uses: 1 },
+    spy:       { name: '間諜',   desc: '開戰時亮出敵人的司令和軍旗。' },
+    sweeper:   { name: '探雷',   desc: '開戰時亮出敵人的所有地雷。' },
+    reinforce: { name: '援軍',   desc: '空的行營多一顆軍長。每關 1 次。', uses: 1 },
+    armor:     { name: '鐵甲',   desc: '司令該陣亡時擋一次。每關 1 次。' },
+    promote:   { name: '晉升',   desc: '隨機一顆排長~團長升一級。每關次數=敵人數 ×3。', uses: 3 },
+    guard:     { name: '護旗',   desc: '軍旗被奪時擋一次,來奪旗的敵棋陣亡。每關 1 次。' },
+    xray:      { name: '透視',   desc: '看一顆敵棋是什麼。每關次數=敵人數 ×2。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
+    para:      { name: '傘兵',   desc: '空投一顆排長到任何空位。每關 1 次。', uses: 1, target: true, prompt: '點一個空的位置。' },
+    turncoat:  { name: '策反',   desc: '點一顆敵棋:旅長以下變成我方,太大就失敗但會亮出來。每關次數=敵人數。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
+    veteran:   { name: '老兵',   desc: '我方的棋每贏 2 次升一級,最高到軍長。' },
+    march:     { name: '急行軍', desc: '這一回合連走兩步。每關 2 次。', uses: 2 }
   };
   var CARD_IDS = Object.keys(CARDS);
 
@@ -1281,19 +1281,6 @@
   var start = '';
   try { mode = localStorage.getItem('junqi.view'); start = localStorage.getItem('junqi.mode'); } catch (e) { /* 忽略 */ }
   if (mode !== 'cross' && mode !== 'big') mode = window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 'big' : 'cross';
-  // 三個遊戲合併前的存檔搬過來(只做一次),舊的資料清掉
-  try {
-    var ls = localStorage, old = ls.getItem('junqirl.run');
-    if (old && !ls.getItem(slot('rl'))) ls.setItem(slot('rl'), old);
-    ['classic', 'grid'].forEach(function (m) {
-      var g = JSON.parse(ls.getItem('junqi4.game.' + m) || 'null'), lay = ls.getItem('junqi4.layout.' + m), r = blank(m);
-      r.phase = 'play';
-      if (g && g.state && !ls.getItem(slot('team', m))) ls.setItem(slot('team', m), JSON.stringify({ run: r, state: g.state, notes: g.notes, personas: g.personas }));
-      if (lay && !ls.getItem('junqi.layout.' + m)) ls.setItem('junqi.layout.' + m, lay);
-    });
-    ['junqirl.run', 'junqirl.layout', 'junqi4.game', 'junqi4.game.classic', 'junqi4.game.grid', 'junqi4.layout', 'junqi4.layout.classic',
-      'junqi4.layout.grid', 'junqi4.map', 'junqi4.view', 'junqi.game', 'junqi.level', 'junqi.theme'].forEach(function (k) { ls.removeItem(k); });
-  } catch (e) { /* 忽略 */ }
   // 上次離開時在哪個模式就直接回到那裡,不然先選模式
   if (start === 'duel' || start === 'team' || start === 'rl') open(start); else showMenu();
 })();
