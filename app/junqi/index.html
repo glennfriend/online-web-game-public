@@ -321,8 +321,8 @@
         兩張地圖各自記住自己的布陣和沒下完的棋局,按右上角「重來」裡的「換地圖」可以先去玩另一張。
       </li>
       <li><strong>Roguelike</strong>:一個人打全部,其他顏色都是敵人,而且他們是同一隊。一共五關:第一、二關一對一,第三、四關一對二,第五關一對三(直線棋盤)。一對一和一對二各打兩次,第二次的電腦比較強。輸一關就要從第一關重來。
-        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:間諜、探雷、偵爆、鐵甲、護旗、遺言、老兵拿到就自動生效;偵察、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
-        遺言:殺掉我軍的敵棋會直接亮在棋盤上;同歸於盡的敵棋記在棋盤下方的「遺言紀錄」。</li>
+        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:間諜、探雷、偵爆、鐵甲、護旗、戰報、老兵拿到就自動生效;偵察、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
+        戰報:殺掉我軍的敵棋會直接亮在棋盤上;同歸於盡的敵棋記在棋盤下方的「戰報紀錄」。</li>
     </ul>
     <h2>規則</h2>
     <ul>
@@ -378,7 +378,7 @@
 
   /* ---------- 卡片 ---------- */
   var CARDS = {
-    autopsy:   { name: '遺言',   desc: '我軍交手陣亡時,亮出對方那顆棋。' },
+    autopsy:   { name: '戰報',   desc: '我軍交手陣亡時,亮出對方那顆棋。' },
     scout:     { name: '偵察',   desc: '每個敵人隨機亮出 5 顆棋。每關 1 次。', uses: 1 },
     spy:       { name: '間諜',   desc: '開戰時亮出敵人的司令和軍旗。' },
     sweeper:   { name: '探雷',   desc: '開戰時亮出敵人的所有地雷。' },
@@ -400,7 +400,7 @@
   var run = null;
   var state = null, gen = 0, notes = {}, seen = {}, personas = [null, 'math', 'math', 'math'];
   var layout = null;
-  var morgue = [];              // 遺言:這一關看過的敵棋(同歸於盡的棋已經不在棋盤上,只能記在這裡)
+  var morgue = [];              // 戰報:這一關看過的敵棋(同歸於盡的棋已經不在棋盤上,只能記在這裡)
   var told = '';                // 從我上一步到現在發生的事,輪到我之前都留在畫面上
   // 存檔:每種模式一份,四人的兩張地圖各一份
   function slot(k, map) { return 'junqi.save.' + (k === 'team' ? 'team.' + map : k); }
@@ -972,7 +972,7 @@
     var box = $('morgue');
     box.hidden = !morgue.length;
     if (!morgue.length) return;
-    box.innerHTML = '遺言紀錄(同歸於盡的敵棋):' + morgue.map(function (m) { return SEAT[m.side] + J.NAMES[m.type]; }).join('、');
+    box.innerHTML = '戰報紀錄(同歸於盡的敵棋):' + morgue.map(function (m) { return SEAT[m.side] + J.NAMES[m.type]; }).join('、');
   }
   function badge(pos, kind, text) {
     var b = document.createElement('div');
@@ -1038,7 +1038,7 @@
           res === 'win' ? '攻方勝。' : res === 'lose' ? '攻方敗。' : '同歸於盡。');
       if (ev.armor && res !== 'bounce' && res !== 'guard') text += ' 鐵甲擋下了這一擊。';
       if (ev.promoted) text += ' <b>老兵</b>:' + ev.promoted + '。';
-      if (ev.shown) text += ' 遺言:對方是<b>' + J.NAMES[ev.shown.type] + '</b>。';
+      if (ev.shown) text += ' 戰報:對方是<b>' + J.NAMES[ev.shown.type] + '</b>。';
     }
     ev.commanderDied.forEach(function (s) { if (state.alive[s]) text += ' ' + WHO[s] + '的司令陣亡,軍旗亮出來了。'; });
     ev.eliminated.forEach(function (s) { text += ' <b>' + WHO[s] + '</b>' + (res === 'flag' && d && d.side === s ? '' : '無棋可走,') + '出局。'; });
@@ -1083,14 +1083,14 @@
     var ev = J.move(state, from, to);
     lastEv = ev;
     learn(ev);
-    // 遺言:我軍交手陣亡(或被鐵甲救回來),看得到對方是什麼
+    // 戰報:我軍交手陣亡(或被鐵甲救回來),看得到對方是什麼
     if (has('autopsy') && ev.defender) {
       var r = ev.result, foe = null;
       if (mover.side === 0 && (r === 'lose' || r === 'tie' || r === 'bounce')) foe = ev.defender;       // 我撞上去陣亡
       else if (ev.defender.side === 0 && (r === 'win' || r === 'tie')) foe = mover;                    // 敵人撞過來,我的棋陣亡
       if (foe) {
         seen[foe.id] = 1; ev.shown = foe;
-        // 同歸於盡的敵棋馬上就從棋盤上消失了,記到遺言紀錄裡才看得到
+        // 同歸於盡的敵棋馬上就從棋盤上消失了,記到戰報紀錄裡才看得到
         if (r === 'tie') morgue.push({ side: foe.side, type: foe.type });
       }
     }
@@ -1133,7 +1133,7 @@
   }
 
   function next(msg) {
-    // 我走完之後,每個敵人的動作都接在後面,不要被下一家的訊息蓋掉(不然遺言的結果一下就不見了)
+    // 我走完之後,每個敵人的動作都接在後面,不要被下一家的訊息蓋掉(不然戰報的結果一下就不見了)
     if (!lastEv || lastEv.attacker.side === 0) told = '';
     if (msg) told += msg + ' ';
     msg = told;
