@@ -321,8 +321,8 @@
         兩張地圖各自記住自己的布陣和沒下完的棋局,按右上角「重來」裡的「換地圖」可以先去玩另一張。
       </li>
       <li><strong>Roguelike</strong>:一個人打全部,其他顏色都是敵人,而且他們是同一隊。一共五關:第一、二關一對一,第三、四關一對二,第五關一對三(直線棋盤)。一對一和一對二各打兩次,第二次的電腦比較強。輸一關就要從第一關重來。
-        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:間諜、探雷、鐵甲、護旗、驗屍、老兵拿到就自動生效;偵察、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
-        驗屍:殺掉我軍的敵棋會直接亮在棋盤上;同歸於盡的敵棋記在棋盤下方的「驗屍紀錄」。</li>
+        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:間諜、探雷、偵爆、鐵甲、護旗、遺言、老兵拿到就自動生效;偵察、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
+        遺言:殺掉我軍的敵棋會直接亮在棋盤上;同歸於盡的敵棋記在棋盤下方的「遺言紀錄」。</li>
     </ul>
     <h2>規則</h2>
     <ul>
@@ -378,16 +378,17 @@
 
   /* ---------- 卡片 ---------- */
   var CARDS = {
-    autopsy:   { name: '驗屍',   desc: '我軍交手陣亡時,亮出對方那顆棋。' },
+    autopsy:   { name: '遺言',   desc: '我軍交手陣亡時,亮出對方那顆棋。' },
     scout:     { name: '偵察',   desc: '每個敵人隨機亮出 5 顆棋。每關 1 次。', uses: 1 },
     spy:       { name: '間諜',   desc: '開戰時亮出敵人的司令和軍旗。' },
     sweeper:   { name: '探雷',   desc: '開戰時亮出敵人的所有地雷。' },
+    bombs:     { name: '偵爆',   desc: '開戰時亮出敵人的所有炸彈。' },
     reinforce: { name: '援軍',   desc: '空的行營多一顆軍長。每關 1 次。', uses: 1 },
     armor:     { name: '鐵甲',   desc: '司令該陣亡時擋一次。每關 1 次。' },
     promote:   { name: '晉升',   desc: '隨機一顆排長~團長升一級。每關次數=敵人數 ×3。', uses: 3 },
     guard:     { name: '護旗',   desc: '軍旗被奪時擋一次,來奪旗的敵棋陣亡。每關 1 次。' },
     xray:      { name: '透視',   desc: '看一顆敵棋是什麼。每關次數=敵人數 ×2。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
-    para:      { name: '傘兵',   desc: '空投一顆排長到任何空位。每關 1 次。', uses: 1, target: true, prompt: '點一個空的位置。' },
+    para:      { name: '傘兵',   desc: '空投一顆排長或工兵到任何空位。每關 1 次。', uses: 1, target: true, prompt: '點一個空的位置。' },
     turncoat:  { name: '策反',   desc: '點一顆敵棋:旅長以下變成我方,太大就失敗但會亮出來。每關次數=敵人數。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
     veteran:   { name: '老兵',   desc: '我方的棋每贏 2 次升一級,最高到軍長。' },
     march:     { name: '急行軍', desc: '這一回合連走兩步。每關 2 次。', uses: 2 }
@@ -399,7 +400,7 @@
   var run = null;
   var state = null, gen = 0, notes = {}, seen = {}, personas = [null, 'math', 'math', 'math'];
   var layout = null;
-  var morgue = [];              // 驗屍:這一關看過的敵棋(同歸於盡的棋已經不在棋盤上,只能記在這裡)
+  var morgue = [];              // 遺言:這一關看過的敵棋(同歸於盡的棋已經不在棋盤上,只能記在這裡)
   var told = '';                // 從我上一步到現在發生的事,輪到我之前都留在畫面上
   // 存檔:每種模式一份,四人的兩張地圖各一份
   function slot(k, map) { return 'junqi.save.' + (k === 'team' ? 'team.' + map : k); }
@@ -463,6 +464,8 @@
   /** 進入一種模式:有沒下完的就接著玩,沒有就從頭開始 */
   function open(k, map) {
     gen++;
+    // 在瀏覽紀錄多放一筆,手機按返回鍵就會回到選模式的畫面,而不是離開軍棋
+    try { if (!history.state || history.state.junqi !== k) history.pushState({ junqi: k }, ''); } catch (e) { /* 忽略 */ }
     setKind(k);
     if (k === 'team') {
       if (!map) { try { map = localStorage.getItem('junqi.map'); } catch (e) { /* 忽略 */ } }
@@ -513,6 +516,7 @@
 
   /* ---------- 手上的卡片 ---------- */
   var target = '';              // 按了要指定目標的卡片(透視、傘兵),等你點棋盤
+  var drop = 2;                 // 傘兵要空投哪一種棋:2 排長 / 1 工兵(再按一次卡片切換)
   var armed = false;            // 急行軍已按下,這一步走完還能再走一步
   // 這一關能用幾次:晉升(每個敵人 3 次)和透視(每個敵人 2 次)看敵人數,其他卡片是固定的
   function maxUses(id) {
@@ -526,7 +530,7 @@
       var c = CARDS[id], cls = '', label = c.name;
       if (c.uses && playing) {
         // 要按才會用的卡片:藍框是還能用,後面的數字是這一關還剩幾次
-        label += ' ×' + left(id);
+        label += (id === 'para' && target === id ? '·' + J.NAMES[drop] : '') + ' ×' + left(id);
         cls = (id === 'march' && armed) || target === id ? 'use on' : left(id) > 0 ? 'use' : 'spent';
       }
       if (id === 'armor' && playing && !myArmor(9)) cls = 'spent';
@@ -554,10 +558,14 @@
     }
     if (c.target && run.phase === 'play' && (target === id || left(id) > 0)) {
       if (busy || !state || state.over || state.turn !== 0) { line.innerHTML = '<b>' + c.name + '</b>:輪到你的時候才能用。'; return; }
-      target = target === id ? '' : id;
+      // 傘兵按第一次是排長,再按一次換成工兵,第三次才取消
+      if (id === 'para' && target === id && drop === 2) drop = 1;
+      else { target = target === id ? '' : id; drop = 2; }
       sel = -1; dests = [];
       render();
-      line.innerHTML = !target ? c.name + '取消了。' : '<b>' + c.name + '</b>:' + c.prompt + '再按一次卡片取消。';
+      line.innerHTML = !target ? c.name + '取消了。' : id === 'para'
+        ? '<b>傘兵</b>:空投<b>' + J.NAMES[drop] + '</b>,點一個空的位置。再按一次卡片' + (drop === 2 ? '改成工兵。' : '取消。')
+        : '<b>' + c.name + '</b>:' + c.prompt + '再按一次卡片取消。';
       return;
     }
     if (c.uses && id !== 'march' && run.phase === 'play' && left(id) > 0) {
@@ -597,9 +605,9 @@
         pc.kills = 0;
       }
     } else {
-      if (p < 0 || pc) { setStatus('<b>傘兵</b>:點一個空的位置。再按一次卡片取消。'); return; }
-      J.addPiece(state, p, 0, 2);
-      msg = '<b>傘兵</b>:一顆排長空投到位。';
+      if (p < 0 || pc) { setStatus('<b>傘兵</b>:空投' + J.NAMES[drop] + ',點一個空的位置。'); return; }
+      J.addPiece(state, p, 0, drop);
+      msg = '<b>傘兵</b>:一顆' + J.NAMES[drop] + '空投到位。';
     }
     run.uses[id] = left(id) - 1;
     target = '';
@@ -964,7 +972,7 @@
     var box = $('morgue');
     box.hidden = !morgue.length;
     if (!morgue.length) return;
-    box.innerHTML = '驗屍紀錄(同歸於盡的敵棋):' + morgue.map(function (m) { return SEAT[m.side] + J.NAMES[m.type]; }).join('、');
+    box.innerHTML = '遺言紀錄(同歸於盡的敵棋):' + morgue.map(function (m) { return SEAT[m.side] + J.NAMES[m.type]; }).join('、');
   }
   function badge(pos, kind, text) {
     var b = document.createElement('div');
@@ -996,7 +1004,7 @@
       for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === s) mine.push(p);
       mine.forEach(function (q) {
         var t = state.board[q].type;
-        if ((has('spy') && (t === 9 || t === J.FLAG)) || (has('sweeper') && t === J.MINE)) seen[state.board[q].id] = 1;
+        if ((has('spy') && (t === 9 || t === J.FLAG)) || (has('sweeper') && t === J.MINE) || (has('bombs') && t === J.BOMB)) seen[state.board[q].id] = 1;
       });
     });
     for (p = 0; p < N; p++) {
@@ -1030,7 +1038,7 @@
           res === 'win' ? '攻方勝。' : res === 'lose' ? '攻方敗。' : '同歸於盡。');
       if (ev.armor && res !== 'bounce' && res !== 'guard') text += ' 鐵甲擋下了這一擊。';
       if (ev.promoted) text += ' <b>老兵</b>:' + ev.promoted + '。';
-      if (ev.shown) text += ' 驗屍:對方是<b>' + J.NAMES[ev.shown.type] + '</b>。';
+      if (ev.shown) text += ' 遺言:對方是<b>' + J.NAMES[ev.shown.type] + '</b>。';
     }
     ev.commanderDied.forEach(function (s) { if (state.alive[s]) text += ' ' + WHO[s] + '的司令陣亡,軍旗亮出來了。'; });
     ev.eliminated.forEach(function (s) { text += ' <b>' + WHO[s] + '</b>' + (res === 'flag' && d && d.side === s ? '' : '無棋可走,') + '出局。'; });
@@ -1075,14 +1083,14 @@
     var ev = J.move(state, from, to);
     lastEv = ev;
     learn(ev);
-    // 驗屍:我軍交手陣亡(或被鐵甲救回來),看得到對方是什麼
+    // 遺言:我軍交手陣亡(或被鐵甲救回來),看得到對方是什麼
     if (has('autopsy') && ev.defender) {
       var r = ev.result, foe = null;
       if (mover.side === 0 && (r === 'lose' || r === 'tie' || r === 'bounce')) foe = ev.defender;       // 我撞上去陣亡
       else if (ev.defender.side === 0 && (r === 'win' || r === 'tie')) foe = mover;                    // 敵人撞過來,我的棋陣亡
       if (foe) {
         seen[foe.id] = 1; ev.shown = foe;
-        // 同歸於盡的敵棋馬上就從棋盤上消失了,記到驗屍紀錄裡才看得到
+        // 同歸於盡的敵棋馬上就從棋盤上消失了,記到遺言紀錄裡才看得到
         if (r === 'tie') morgue.push({ side: foe.side, type: foe.type });
       }
     }
@@ -1125,7 +1133,7 @@
   }
 
   function next(msg) {
-    // 我走完之後,每個敵人的動作都接在後面,不要被下一家的訊息蓋掉(不然驗屍的結果一下就不見了)
+    // 我走完之後,每個敵人的動作都接在後面,不要被下一家的訊息蓋掉(不然遺言的結果一下就不見了)
     if (!lastEv || lastEv.attacker.side === 0) told = '';
     if (msg) told += msg + ' ';
     msg = told;
@@ -1233,7 +1241,15 @@
     if (kind === 'rl') newRun(); else { run = blank(run.map); state = null; showSetup(); }
   });
   $('btnSwitch').addEventListener('click', function () { open('team', mapId === 'grid' ? 'classic' : 'grid'); });
-  $('lnkMenu').addEventListener('click', function (ev) { ev.preventDefault(); showMenu(); });
+  $('lnkMenu').addEventListener('click', function (ev) {
+    ev.preventDefault();
+    if (history.state && history.state.junqi) history.back(); else showMenu();
+  });
+  window.addEventListener('popstate', function (ev) {
+    var k = ev.state && ev.state.junqi;
+    if (k === 'duel' || k === 'team' || k === 'rl') { if (kind !== k) open(k); }
+    else if (kind) showMenu();
+  });
   $('btnNewRun').addEventListener('click', newRun);
   // 隱藏功能:點玩法說明裡的「點擊」兩個字,開關「看所有人的棋」
   $('lnkDev').addEventListener('click', function () {
@@ -1282,6 +1298,7 @@
   try { mode = localStorage.getItem('junqi.view'); start = localStorage.getItem('junqi.mode'); } catch (e) { /* 忽略 */ }
   if (mode !== 'cross' && mode !== 'big') mode = window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? 'big' : 'cross';
   // 上次離開時在哪個模式就直接回到那裡,不然先選模式
+  try { if (history.state && history.state.junqi) start = history.state.junqi; } catch (e) { /* 忽略 */ }
   if (start === 'duel' || start === 'team' || start === 'rl') open(start); else showMenu();
 })();
 </script>
