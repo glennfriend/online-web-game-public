@@ -435,6 +435,7 @@
     mainClass(id === 'game');
     var rl = kind === 'rl', none = id === 'menu' || id === 'end' || !run;
     $('lnkMenu').hidden = id === 'menu';
+    document.querySelector('details').hidden = id === 'menu';   // 選模式的畫面不放玩法說明
     $('lnkRestart').hidden = none || (rl ? run.level === 1 && run.phase === 'pick' : id !== 'game');
     $('restartRow').hidden = true;
     $('btnGiveUp').textContent = rl ? '放棄,從第一關重來' : '放棄,重新布陣';
