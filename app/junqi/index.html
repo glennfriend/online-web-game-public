@@ -257,7 +257,7 @@
     <div class="cards">
       <button class="card" data-kind="duel"><strong>二人<em></em></strong><span>一對一。對手是隨機一種性格的電腦。</span></button>
       <button class="card" data-kind="team"><strong>四人<em></em></strong><span>2 對 2:你和一個電腦隊友,對抗另外兩家電腦。有經典十字和直線棋盤兩張地圖。</span></button>
-      <button class="card" data-kind="rl"><strong>Roguelike<em></em></strong><span>一個人連打五關(從一對一打到一對三),每關前三選一拿卡片。</span></button>
+      <button class="card" data-kind="rl"><strong>Roguelike<em></em></strong><span>一個人連打九關(從一對一打到一對三),每關前三選一拿卡片。</span></button>
     </div>
   </div>
 
@@ -305,7 +305,7 @@
   <!-- 通關 -->
   <div id="end" hidden>
     <h2>通關!</h2>
-    <p>你一個人打贏了全部五關。</p>
+    <p>你一個人打贏了全部九關。</p>
     <div class="actions"><button id="btnNewRun" class="primary full">再玩一輪</button></div>
   </div>
 
@@ -325,7 +325,7 @@
         </ul>
         兩張地圖各自記住自己的布陣和沒下完的棋局,按右上角「重來」裡的「換地圖」可以先去玩另一張。
       </li>
-      <li><strong>Roguelike</strong>:一個人打全部,其他顏色都是敵人,而且他們是同一隊。一共五關:第一、二關一對一,第三、四關一對二,第五關一對三(直線棋盤)。一對一和一對二各打兩次,第二次的電腦比較強。輸一關就要從第一關重來。
+      <li><strong>Roguelike</strong>:一個人打全部,其他顏色都是敵人,而且他們是同一隊。一共九關:一對一 2 關、一對二 3 關、一對三 4 關(一對二開始用直線棋盤)。同樣的人數每多打一關,敵人裡就多一個強的電腦。輸一關就要從第一關重來。
         每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:間諜、探雷、偵爆、鐵甲、護旗、戰報、老兵拿到就自動生效;偵察、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
         戰報:殺掉我軍的敵棋會直接亮在棋盤上;同歸於盡的敵棋記在棋盤下方的「戰報紀錄」。</li>
     </ul>
@@ -359,17 +359,25 @@
   var WHO = SEAT.slice();       // 開局後會加上性格,例如「紅戰士」
   // 電腦的性格分兩組:Roguelike 同樣的人數打兩次,第二次抽強的那一組
   var WEAK = ['kid', 'warrior', 'keeper'], STRONG = ['math', 'fox', 'master'], ANY = WEAK.concat(STRONG);
+  // 九關:一對一 2 關、一對二 3 關、一對三 4 關。strong 是這一關有幾個敵人從強的那組抽,其他從弱的那組抽
   var LEVELS = [null,
-    { map: 'duel', foes: [2], who: WEAK },
-    { map: 'duel', foes: [2], who: STRONG },
-    { map: 'grid', foes: [1, 3], who: WEAK },
-    { map: 'grid', foes: [1, 3], who: STRONG },
-    { map: 'grid', foes: [1, 2, 3], who: ANY }
+    { map: 'duel', foes: [2], strong: 0 },
+    { map: 'duel', foes: [2], strong: 1 },
+    { map: 'grid', foes: [1, 3], strong: 0 },
+    { map: 'grid', foes: [1, 3], strong: 1 },
+    { map: 'grid', foes: [1, 3], strong: 2 },
+    { map: 'grid', foes: [1, 2, 3], strong: 0 },
+    { map: 'grid', foes: [1, 2, 3], strong: 1 },
+    { map: 'grid', foes: [1, 2, 3], strong: 2 },
+    { map: 'grid', foes: [1, 2, 3], strong: 3 }
   ];
   var LAST = LEVELS.length - 1;
   /** 這一盤的設定:地圖、有哪幾家電腦(seats)、其中誰是敵人(foes)、性格從哪裡抽、上方名牌的順序 */
   function cfg() {
-    if (kind === 'rl') { var L = LEVELS[run.level]; return { map: L.map, seats: L.foes, foes: L.foes, who: L.who, chips: [0].concat(L.foes) }; }
+    if (kind === 'rl') {
+      var L = LEVELS[run.level], who = shuffled(STRONG).slice(0, L.strong).concat(shuffled(WEAK).slice(0, L.foes.length - L.strong));
+      return { map: L.map, seats: L.foes, foes: L.foes, who: who, chips: [0].concat(L.foes) };
+    }
     if (kind === 'team') return { map: run.map === 'grid' ? 'grid' : 'classic', seats: [1, 2, 3], foes: [1, 3], who: ANY, chips: [0, 2, 1, 3] };
     return { map: 'duel', seats: [2], foes: [2], who: ANY, chips: [0, 2] };
   }
@@ -379,7 +387,10 @@
     SEAT = k === 'team' ? ['你', '紅', '隊友', '橘'] : ['你', '紅', '紫', '橘'];
     WHO = SEAT.slice();
   }
-  function levelName(n) { return '一對' + '一二三'.charAt(LEVELS[n].foes.length - 1) + (LEVELS[n].who === STRONG ? '(強敵)' : ''); }
+  function levelName(n) {
+    var L = LEVELS[n], f = L.foes.length;
+    return '一對' + '一二三'.charAt(f - 1) + (!L.strong ? '' : f === 1 ? '(強敵)' : '(' + L.strong + ' 個強敵)');
+  }
 
   /* ---------- 卡片 ---------- */
   var CARDS = {
