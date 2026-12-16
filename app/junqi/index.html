@@ -97,6 +97,10 @@
   .card:hover, .card:active { border-color: var(--accent); }
   .card strong { display: block; font-size: 17px; }
   .card strong em { font-style: normal; font-size: 12px; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  #owned { margin-top: 16px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+  #owned h3 { font-size: 14px; margin: 0 2px 4px; color: var(--ink); }
+  #owned div { margin: 0 2px 4px; }
+  #owned b { color: var(--ink); font-weight: 600; margin-right: 6px; }
   .card span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.55; color: var(--muted); }
 
   /* 手上的卡片:布陣和對戰畫面都看得到 */
@@ -262,6 +266,7 @@
     <h2 id="pickTitle"></h2>
     <p id="pickNote"></p>
     <div class="cards" id="offer"></div>
+    <div id="owned"></div>
   </div>
 
   <!-- 布陣 -->
@@ -435,7 +440,7 @@
     mainClass(id === 'game');
     var rl = kind === 'rl', none = id === 'menu' || id === 'end' || !run;
     $('lnkMenu').hidden = id === 'menu';
-    document.querySelector('details').hidden = id === 'menu';   // 選模式的畫面不放玩法說明
+    document.querySelector('details').hidden = id === 'menu' || id === 'pick';   // 選模式、選卡的畫面不放玩法說明
     $('lnkRestart').hidden = none || (rl ? run.level === 1 && run.phase === 'pick' : id !== 'game');
     $('restartRow').hidden = true;
     $('btnGiveUp').textContent = rl ? '放棄,從第一關重來' : '放棄,重新布陣';
@@ -500,8 +505,10 @@
     save();
     show('pick');
     $('pickTitle').textContent = '第 ' + run.level + ' 關:' + levelName(run.level);
-    $('pickNote').textContent = '選一張卡片帶進這一關,之後每一關都能用。' +
-      (run.cards.length ? '已經有:' + run.cards.map(function (id) { return CARDS[id].name; }).join('、') + '。' : '');
+    $('pickNote').textContent = '選一張卡片帶進這一關,之後每一關都能用。';
+    // 手上已經有的卡片列在下面,選的時候才知道缺什麼
+    $('owned').innerHTML = !run.cards.length ? '' : '<h3>已經有的卡片(' + run.cards.length + ' 張)</h3>' +
+      run.cards.map(function (id) { return '<div><b>' + CARDS[id].name + '</b>' + CARDS[id].desc + '</div>'; }).join('');
     $('offer').innerHTML = run.offer.map(function (id) {
       var c = CARDS[id];
       return '<button class="card" data-id="' + id + '"><strong>' + c.name + '</strong><span>' + c.desc + '</span></button>';
