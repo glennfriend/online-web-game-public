@@ -319,7 +319,7 @@
         兩張地圖各自記住自己的布陣和沒下完的棋局,按右上角「重來」裡的「換地圖」可以先去玩另一張。
       </li>
       <li><strong>Roguelike</strong>:一個人打全部,其他顏色都是敵人,而且他們是同一隊。前九關是一對一 2 關、一對二 3 關、一對三 4 關(一對二開始用直線棋盤),同樣的人數每多打一關,敵人裡就多一個強的電腦。九關之後沒有盡頭,一直是一對三個強敵,看你能打到第幾關。輸一關就要從第一關重來。
-        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:間諜、探雷、偵爆、鐵甲、護旗、戰報、老兵拿到就自動生效;偵察、援軍、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
+        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:間諜、探雷、偵爆、鐵甲、護旗、戰報、老兵拿到就自動生效;偵察、援軍、徵召、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
         戰報:殺掉我軍的敵棋會直接亮在棋盤上;同歸於盡的敵棋記在棋盤下方的「戰報紀錄」。</li>
     </ul>
     <h2>規則</h2>
@@ -395,12 +395,13 @@
     sweeper:   { name: '探雷',   desc: '開戰時亮出敵人的所有地雷。' },
     bombs:     { name: '偵爆',   desc: '開戰時亮出敵人的所有炸彈。' },
     reinforce: { name: '援軍',   desc: '空的行營多一顆軍長。每關 1 次。', uses: 1 },
+    draft:     { name: '徵召',   desc: '空的行營多一顆工兵,使用次數為敵人數量。', uses: 1 },
     armor:     { name: '鐵甲',   desc: '司令該陣亡時擋一次。每關 1 次。' },
     promote:   { name: '晉升',   desc: '隨機一顆排長~團長升一級。每關次數=敵人數 ×3。', uses: 3 },
     guard:     { name: '護旗',   desc: '軍旗被奪時擋一次,來奪旗的敵棋陣亡。每關 1 次。' },
     xray:      { name: '透視',   desc: '看一顆敵棋是什麼。每關次數=敵人數 ×2。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
     para:      { name: '傘兵',   desc: '空投一顆排長或工兵到任何空位。每關 1 次。', uses: 1, target: true, prompt: '點一個空的位置。' },
-    turncoat:  { name: '策反',   desc: '點敵棋,旅長以下變我方,反之亮棋,敵人數為使用次數。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
+    turncoat:  { name: '策反',   desc: '點敵棋,旅長以下變我方,反之亮棋,使用次數為敵人數量。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
     veteran:   { name: '老兵',   desc: '我方的棋每贏 2 次升一級,最高到軍長。' },
     march:     { name: '急行軍', desc: '這一回合連走兩步。每關 2 次。', uses: 2 }
   };
@@ -536,7 +537,7 @@
   // 這一關能用幾次:晉升(每個敵人 3 次)和透視(每個敵人 2 次)看敵人數,其他卡片是固定的
   function maxUses(id) {
     var foes = cfg().foes.length;
-    return id === 'promote' ? foes * 3 : id === 'xray' ? foes * 2 : id === 'turncoat' ? foes : (CARDS[id].uses || 0);
+    return id === 'promote' ? foes * 3 : id === 'xray' ? foes * 2 : id === 'turncoat' || id === 'draft' ? foes : (CARDS[id].uses || 0);
   }
   function left(id) { return run.uses[id] === undefined ? maxUses(id) : run.uses[id]; }
   function renderHand() {
@@ -655,11 +656,12 @@
       if (!names.length) { setStatus('<b>晉升</b>:沒有可以升級的棋(排長、連長、營長、團長,大本營裡的不算)。'); return ''; }
       return names.join('、') + '。';
     }
-    if (id === 'reinforce') {
+    if (id === 'reinforce' || id === 'draft') {
       var spots = [[2, 2], [1, 1], [1, 3], [3, 1], [3, 3]].map(function (x) { return J.pos(0, x[0], x[1]); }).filter(function (q) { return !state.board[q]; });
-      if (!spots.length) { setStatus('<b>援軍</b>:我方的行營都有棋,先空出一個再用。'); return ''; }
-      J.addPiece(state, spots[0], 0, 8);
-      return '一顆軍長進了行營。';
+      var type = id === 'draft' ? 1 : 8;                       // 徵召是工兵,援軍是軍長
+      if (!spots.length) { setStatus('<b>' + CARDS[id].name + '</b>:我方的行營都有棋,先空出一個再用。'); return ''; }
+      J.addPiece(state, spots[0], 0, type);
+      return '一顆' + J.NAMES[type] + '進了行營。';
     }
     return '';
   }
