@@ -10,7 +10,7 @@
 - [造橋 Hashiwokakero](https://glennfriend.github.io/online-web-game-public/app/hashi/) — 5×5 ~ 9×9,簡單 / 中等 / 困難,每題唯一解。
 - [猜數字 1A2B](https://glennfriend.github.io/online-web-game-public/app/1a2b/) — 3 ~ 5 位不重複數字。
 - [德州撲克 Texas Hold'em](https://glennfriend.github.io/online-web-game-public/app/holdem/) — 對戰 3 個電腦對手,純遊戲籌碼。
-- [軍棋](https://glennfriend.github.io/online-web-game-public/app/junqi/) — 陸軍棋布陣暗棋,和電腦對戰。三種模式:二人、四人(四國軍棋 2 對 2)、Roguelike(一個人連打九關,每關前三選一拿卡片)。
+- [軍棋](https://glennfriend.github.io/online-web-game-public/app/junqi/) — 陸軍棋布陣暗棋,和電腦對戰。三種模式:二人、四人(四國軍棋 2 對 2)、Roguelike(一個人一關一關打下去,打到輸為止,每關前三選一拿卡片)。
 - [圍牆棋](https://glennfriend.github.io/online-web-game-public/app/walls/) — 走棋、蓋牆、圍地盤。2 ~ 4 人,和電腦對戰,可選破牆道具。
 - [骰子占地](https://glennfriend.github.io/online-web-game-public/app/dice/) — 擲骰子搶地盤:用骰子多的區域進攻鄰居,占領整張地圖。2 ~ 6 人,和電腦對戰,每局地圖隨機。
 - [消珠RL](https://glennfriend.github.io/online-web-game-public/app/match3/) — 光暗火水木心三消,6×5 版面,一局 20 關、每關 20 回合,過關可三選一拿卡片。
