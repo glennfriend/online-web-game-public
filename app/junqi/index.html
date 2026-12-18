@@ -400,7 +400,7 @@
     guard:     { name: '護旗',   desc: '軍旗被奪時擋一次,來奪旗的敵棋陣亡。每關 1 次。' },
     xray:      { name: '透視',   desc: '看一顆敵棋是什麼。每關次數=敵人數 ×2。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
     para:      { name: '傘兵',   desc: '空投一顆排長或工兵到任何空位。每關 1 次。', uses: 1, target: true, prompt: '點一個空的位置。' },
-    turncoat:  { name: '策反',   desc: '點一顆敵棋:旅長以下變成我方,太大就失敗但會亮出來。每關次數=敵人數。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
+    turncoat:  { name: '策反',   desc: '點敵棋,旅長以下變我方,反之亮棋,敵人數為使用次數。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
     veteran:   { name: '老兵',   desc: '我方的棋每贏 2 次升一級,最高到軍長。' },
     march:     { name: '急行軍', desc: '這一回合連走兩步。每關 2 次。', uses: 2 }
   };
