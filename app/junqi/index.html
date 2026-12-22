@@ -409,8 +409,8 @@
   var CARD_IDS = Object.keys(CARDS);
   // 偵察可以重複拿來升級:1 級亮 6 顆,每升一級多 2 顆
   function scoutN(lv) { return 6 + (lv - 1) * 2; }
-  function cardName(id) { return CARDS[id].name + (id === 'scout' && run.scout > 1 ? ' Lv' + run.scout : ''); }
-  function cardDesc(id) { return id === 'scout' ? '隨機亮出 ' + scoutN(run.scout || 1) + ' 顆敵棋。每關 1 次。可以重複拿來升級,每級多 2 顆。' : CARDS[id].desc; }
+  function cardName(id) { return CARDS[id].name + (id === 'scout' ? scoutN(run.scout || 1) : ''); }   // 偵察直接寫亮幾顆,例如「偵察8」
+  function cardDesc(id) { return id === 'scout' ? '隨機亮出 ' + scoutN(run.scout || 1) + ' 顆敵棋。每關 1 次。可以重複拿,每次多 2 顆。' : CARDS[id].desc; }
 
   /* ---------- 這一輪的進度 ---------- */
   // phase:pick 選卡 → setup 布陣 → play 對戰 → (贏了)下一關的 pick
@@ -525,7 +525,7 @@
       var c = CARDS[id];
       // 已經有偵察:這張是升級
       var up = id === 'scout' && has(id), lv = (run.scout || 1) + 1;
-      return '<button class="card" data-id="' + id + '"><strong>' + c.name + (up ? ' Lv' + lv + '<em>升級</em>' : '') + '</strong><span>' +
+      return '<button class="card" data-id="' + id + '"><strong>' + (up ? c.name + scoutN(lv) + '<em>升級</em>' : cardName(id)) + '</strong><span>' +
         (up ? '隨機亮出的敵棋從 ' + scoutN(lv - 1) + ' 顆變成 ' + scoutN(lv) + ' 顆。' : cardDesc(id)) + '</span></button>';
     }).join('');
   }
