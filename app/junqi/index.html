@@ -409,7 +409,7 @@
   var CARD_IDS = Object.keys(CARDS);
   // 偵察可以重複拿來升級:1 級亮 6 顆,每升一級多 2 顆
   function scoutN(lv) { return 6 + (lv - 1) * 2; }
-  function scoutName(lv) { return '偵察 Lv' + lv + ' +' + scoutN(lv); }                       // 例如「偵察 Lv2 +8」:2 級,亮 8 顆
+  function scoutName(lv) { return '偵察 Lv' + lv + ' x' + scoutN(lv); }                       // 例如「偵察 Lv2 x8」:2 級,亮 8 顆
   function cardName(id) { return id === 'scout' ? scoutName(run.scout || 1) : CARDS[id].name; }
   function cardDesc(id) { return id === 'scout' ? '隨機亮出 ' + scoutN(run.scout || 1) + ' 顆敵棋。每關 1 次。可以重複拿來升級,每級多 2 顆。' : CARDS[id].desc; }
 
@@ -557,7 +557,7 @@
       var c = CARDS[id], cls = '', label = cardName(id);
       if (c.uses && playing) {
         // 要按才會用的卡片:藍框是還能用,後面的數字是這一關還剩幾次
-        label += ' ×' + left(id);
+        if (id !== 'scout') label += ' ×' + left(id);        // 偵察的名字已經有 x 幾顆,後面不再接次數(用掉會變淡)
         cls = (id === 'march' && armed) || target === id ? 'use on' : left(id) > 0 ? 'use' : 'spent';
       }
       if (id === 'armor' && playing && !myArmor(9)) cls = 'spent';
