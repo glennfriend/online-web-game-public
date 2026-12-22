@@ -551,7 +551,9 @@
   function left(id) { return run.uses[id] === undefined ? maxUses(id) : run.uses[id]; }
   function renderHand() {
     var playing = run.phase === 'play';
-    var html = run.cards.map(function (id) {
+    // 要按才會用的卡片排前面,自動生效的排後面;各自照拿到的順序,用掉了也留在原位
+    var order = run.cards.filter(function (id) { return CARDS[id].uses; }).concat(run.cards.filter(function (id) { return !CARDS[id].uses; }));
+    var html = order.map(function (id) {
       var c = CARDS[id], cls = '', label = cardName(id);
       if (c.uses && playing) {
         // 要按才會用的卡片:藍框是還能用,後面的數字是這一關還剩幾次
