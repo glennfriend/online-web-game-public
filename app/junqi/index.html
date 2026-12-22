@@ -319,7 +319,7 @@
         兩張地圖各自記住自己的布陣和沒下完的棋局,按右上角「重來」裡的「換地圖」可以先去玩另一張。
       </li>
       <li><strong>Roguelike</strong>:一個人打全部,其他顏色都是敵人,而且他們是同一隊。前九關是一對一 2 關、一對二 3 關、一對三 4 關(一對二開始用直線棋盤),同樣的人數每多打一關,敵人裡就多一個強的電腦。九關之後沒有盡頭,一直是一對三個強敵,看你能打到第幾關。輸一關就要從第一關重來。
-        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:間諜、探雷、偵爆、鐵甲、護旗、戰報、老兵拿到就自動生效;偵察、援軍、徵召、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
+        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:偵查司令、偵查軍旗、探雷、偵爆、鐵甲、護旗、戰報、老兵拿到就自動生效;偵察、援軍、徵召工兵、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
         戰報:殺掉我軍的敵棋會直接亮在棋盤上;同歸於盡的敵棋記在棋盤下方的「戰報紀錄」。</li>
     </ul>
     <h2>規則</h2>
@@ -390,22 +390,27 @@
   /* ---------- 卡片 ---------- */
   var CARDS = {
     autopsy:   { name: '戰報',   desc: '我軍交手陣亡時,亮出對方那顆棋。' },
-    scout:     { name: '偵察',   desc: '每個敵人隨機亮出 5 顆棋。每關 1 次。', uses: 1 },
-    spy:       { name: '間諜',   desc: '開戰時亮出敵人的司令和軍旗。' },
+    scout:     { name: '偵察',   desc: '', uses: 1 },   // 唯一有等級的卡片,說明看 cardDesc
+    chief:     { name: '偵查司令', desc: '開戰時亮出敵人的司令。' },
+    flag:      { name: '偵查軍旗', desc: '開戰時亮出敵人的軍旗。' },
     sweeper:   { name: '探雷',   desc: '開戰時亮出敵人的所有地雷。' },
     bombs:     { name: '偵爆',   desc: '開戰時亮出敵人的所有炸彈。' },
     reinforce: { name: '援軍',   desc: '空的行營多一顆軍長。每關 1 次。', uses: 1 },
-    draft:     { name: '徵召',   desc: '空的行營多一顆工兵,使用次數為敵人數量。', uses: 1 },
+    draft:     { name: '徵召工兵', desc: '空的行營多一顆工兵,使用次數為敵人數量。', uses: 1 },
     armor:     { name: '鐵甲',   desc: '司令該陣亡時擋一次。每關 1 次。' },
     promote:   { name: '晉升',   desc: '隨機一顆排長~團長升一級。每關次數=敵人數 ×3。', uses: 3 },
     guard:     { name: '護旗',   desc: '軍旗被奪時擋一次,來奪旗的敵棋陣亡。每關 1 次。' },
     xray:      { name: '透視',   desc: '看一顆敵棋是什麼。每關次數=敵人數 ×2。', uses: 2, target: true, prompt: '點一顆敵人的棋。' },
-    para:      { name: '傘兵',   desc: '空投一顆排長或工兵到任何空位。每關 1 次。', uses: 1, target: true, prompt: '點一個空的位置。' },
+    para:      { name: '傘兵',   desc: '空投一顆排長到任何空的行營(圓圈)。每關 1 次。', uses: 1, target: true, prompt: '點一個空的行營(圓圈)。' },
     turncoat:  { name: '策反',   desc: '點敵棋,旅長以下變我方,反之亮棋,使用次數為敵人數量。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
     veteran:   { name: '老兵',   desc: '我方的棋每贏 2 次升一級,最高到軍長。' },
-    march:     { name: '急行軍', desc: '這一回合連走兩步。每關 2 次。', uses: 2 }
+    march:     { name: '急行軍', desc: '這一回合連走兩步。每關 1 次。', uses: 1 }
   };
   var CARD_IDS = Object.keys(CARDS);
+  // 偵察可以重複拿來升級:1 級亮 6 顆,每升一級多 2 顆
+  function scoutN(lv) { return 6 + (lv - 1) * 2; }
+  function cardName(id) { return CARDS[id].name + (id === 'scout' && run.scout > 1 ? ' Lv' + run.scout : ''); }
+  function cardDesc(id) { return id === 'scout' ? '隨機亮出 ' + scoutN(run.scout || 1) + ' 顆敵棋。每關 1 次。可以重複拿來升級,每級多 2 顆。' : CARDS[id].desc; }
 
   /* ---------- 這一輪的進度 ---------- */
   // phase:pick 選卡 → setup 布陣 → play 對戰 → (贏了)下一關的 pick
@@ -507,8 +512,7 @@
   function showPick() {
     gen++;
     run.phase = 'pick';
-    if (!run.offer) run.offer = shuffled(CARD_IDS.filter(function (id) { return !has(id); })).slice(0, 3);
-    if (!run.offer.length) { run.offer = null; showSetup(); return; }   // 卡片全拿完了,直接布陣
+    if (!run.offer) run.offer = shuffled(CARD_IDS.filter(function (id) { return !has(id) || id === 'scout'; })).slice(0, 3);
     useMap();
     save();
     show('pick');
@@ -516,23 +520,27 @@
     $('pickNote').textContent = '選一張卡片帶進這一關,之後每一關都能用。';
     // 手上已經有的卡片列在下面,選的時候才知道缺什麼
     $('owned').innerHTML = !run.cards.length ? '' : '<h3>已經有的卡片(' + run.cards.length + ' 張)</h3>' +
-      run.cards.map(function (id) { return '<div><b>' + CARDS[id].name + '</b>' + CARDS[id].desc + '</div>'; }).join('');
+      run.cards.map(function (id) { return '<div><b>' + cardName(id) + '</b>' + cardDesc(id) + '</div>'; }).join('');
     $('offer').innerHTML = run.offer.map(function (id) {
       var c = CARDS[id];
-      return '<button class="card" data-id="' + id + '"><strong>' + c.name + '</strong><span>' + c.desc + '</span></button>';
+      // 已經有偵察:這張是升級
+      var up = id === 'scout' && has(id), lv = (run.scout || 1) + 1;
+      return '<button class="card" data-id="' + id + '"><strong>' + c.name + (up ? ' Lv' + lv + '<em>升級</em>' : '') + '</strong><span>' +
+        (up ? '隨機亮出的敵棋從 ' + scoutN(lv - 1) + ' 顆變成 ' + scoutN(lv) + ' 顆。' : cardDesc(id)) + '</span></button>';
     }).join('');
   }
   $('offer').addEventListener('click', function (ev) {
     var b = ev.target.closest('.card');
-    if (!b || !CARDS[b.dataset.id] || has(b.dataset.id)) return;
-    run.cards.push(b.dataset.id);
+    var id = b && b.dataset.id;
+    if (!b || !CARDS[id] || run.offer.indexOf(id) < 0) return;
+    if (id === 'scout') run.scout = has(id) ? (run.scout || 1) + 1 : 1;
+    if (!has(id)) run.cards.push(id);
     run.offer = null;
     showSetup();
   });
 
   /* ---------- 手上的卡片 ---------- */
   var target = '';              // 按了要指定目標的卡片(透視、傘兵),等你點棋盤
-  var drop = 2;                 // 傘兵要空投哪一種棋:2 排長 / 1 工兵(再按一次卡片切換)
   var armed = false;            // 急行軍已按下,這一步走完還能再走一步
   // 這一關能用幾次:晉升(每個敵人 3 次)和透視(每個敵人 2 次)看敵人數,其他卡片是固定的
   function maxUses(id) {
@@ -543,10 +551,10 @@
   function renderHand() {
     var playing = run.phase === 'play';
     var html = run.cards.map(function (id) {
-      var c = CARDS[id], cls = '', label = c.name;
+      var c = CARDS[id], cls = '', label = cardName(id);
       if (c.uses && playing) {
         // 要按才會用的卡片:藍框是還能用,後面的數字是這一關還剩幾次
-        label += (id === 'para' && target === id ? '·' + J.NAMES[drop] : '') + ' ×' + left(id);
+        label += ' ×' + left(id);
         cls = (id === 'march' && armed) || target === id ? 'use on' : left(id) > 0 ? 'use' : 'spent';
       }
       if (id === 'armor' && playing && !myArmor(9)) cls = 'spent';
@@ -574,14 +582,10 @@
     }
     if (c.target && run.phase === 'play' && (target === id || left(id) > 0)) {
       if (busy || !state || state.over || state.turn !== 0) { line.innerHTML = '<b>' + c.name + '</b>:輪到你的時候才能用。'; return; }
-      // 傘兵按第一次是排長,再按一次換成工兵,第三次才取消
-      if (id === 'para' && target === id && drop === 2) drop = 1;
-      else { target = target === id ? '' : id; drop = 2; }
+      target = target === id ? '' : id;
       sel = -1; dests = [];
       render();
-      line.innerHTML = !target ? c.name + '取消了。' : id === 'para'
-        ? '<b>傘兵</b>:空投<b>' + J.NAMES[drop] + '</b>,點一個空的位置。再按一次卡片' + (drop === 2 ? '改成工兵。' : '取消。')
-        : '<b>' + c.name + '</b>:' + c.prompt + '再按一次卡片取消。';
+      line.innerHTML = !target ? c.name + '取消了。' : '<b>' + c.name + '</b>:' + c.prompt + '再按一次卡片取消。';
       return;
     }
     if (c.uses && id !== 'march' && run.phase === 'play' && left(id) > 0) {
@@ -595,7 +599,7 @@
       line.innerHTML = '<b>' + c.name + '</b>:' + msg + ' 輪到你。';
       return;
     }
-    line.innerHTML = '<b>' + c.name + '</b>:' + c.desc + (c.uses && run.phase === 'play' && left(id) <= 0 ? '(這一關用完了)' : '');
+    line.innerHTML = '<b>' + cardName(id) + '</b>:' + cardDesc(id) + (c.uses && run.phase === 'play' && left(id) <= 0 ? '(這一關用完了)' : '');
   }
   /** 透視、傘兵:按了卡片之後點棋盤上的位置 p(-1 = 沒點到) */
   function useTarget(p) {
@@ -621,9 +625,9 @@
         pc.kills = 0;
       }
     } else {
-      if (p < 0 || pc) { setStatus('<b>傘兵</b>:空投' + J.NAMES[drop] + ',點一個空的位置。'); return; }
-      J.addPiece(state, p, 0, drop);
-      msg = '<b>傘兵</b>:一顆' + J.NAMES[drop] + '空投到位。';
+      if (p < 0 || pc || !J.isCamp(p)) { setStatus('<b>傘兵</b>:只能投在空的行營(圓圈)。再按一次卡片取消。'); return; }
+      J.addPiece(state, p, 0, 2);
+      msg = '<b>傘兵</b>:一顆排長空投到位。';
     }
     run.uses[id] = left(id) - 1;
     target = '';
@@ -640,9 +644,9 @@
       return out;
     }
     if (id === 'scout') {
-      foes.forEach(function (s) {
-        shuffled(piecesOf(s).filter(function (q) { return !seen[state.board[q].id] && !state.board[q].revealed; })).slice(0, 5).forEach(function (q) { seen[state.board[q].id] = 1; n++; });
-      });
+      var hidden = [];
+      foes.forEach(function (s) { hidden = hidden.concat(piecesOf(s).filter(function (q) { return !seen[state.board[q].id] && !state.board[q].revealed; })); });
+      shuffled(hidden).slice(0, scoutN(run.scout || 1)).forEach(function (q) { seen[state.board[q].id] = 1; n++; });
       return '亮出了 ' + n + ' 顆敵棋。';
     }
     if (id === 'promote') {
@@ -1021,7 +1025,7 @@
       for (p = 0; p < N; p++) if (state.board[p] && state.board[p].side === s) mine.push(p);
       mine.forEach(function (q) {
         var t = state.board[q].type;
-        if ((has('spy') && (t === 9 || t === J.FLAG)) || (has('sweeper') && t === J.MINE) || (has('bombs') && t === J.BOMB)) seen[state.board[q].id] = 1;
+        if ((has('chief') && t === 9) || (has('flag') && t === J.FLAG) || (has('sweeper') && t === J.MINE) || (has('bombs') && t === J.BOMB)) seen[state.board[q].id] = 1;
       });
     });
     for (p = 0; p < N; p++) {
@@ -1191,7 +1195,7 @@
       run.level++; run.phase = 'pick'; run.offer = null;
       save();
       setStatus(msg + '<b>過關!</b>');
-      btn.textContent = run.cards.length < CARD_IDS.length ? '下一關:選卡片' : '下一關';
+      btn.textContent = '下一關:選卡片';
       btn.onclick = showPick;
     } else if (w < 0) {
       run.phase = 'setup';
