@@ -136,22 +136,18 @@
   body.has-sel .slot { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
   #table .empty { align-self: center; color: var(--muted); font-size: 13px; }
 
-  #status {
-    flex: none; min-height: 34px; padding: 7px 10px; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--panel); font-size: 14px; color: var(--muted);
-  }
-  #status.ok { color: var(--ok); border-color: var(--ok); font-weight: 600; }
-  #status.bad { color: var(--bad); border-color: var(--bad); }
-  #status.me { color: var(--ink); }
-
   /* 自己的牌 */
   #rackBox { flex: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 5px 6px 6px; }
   body.myturn #rackBox { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  #rackHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
-  #rackHead b { color: var(--ink); font-variant-numeric: tabular-nums; }
-  .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  /* 標題列: 左邊是提示文字 (最多兩行不會撐高), 右邊是排序 */
+  #rackHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+  #status { flex: 1; min-width: 0; font-size: 13px; line-height: 1.3; color: var(--muted); }
+  #status.ok { color: var(--ok); font-weight: 600; }
+  #status.bad { color: var(--bad); }
+  #status.me { color: var(--ink); }
+  .seg { flex: none; display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .seg button {
-    border: 0; background: transparent; min-height: 30px; padding: 0 10px; font-size: 13px; cursor: pointer;
+    border: 0; background: transparent; min-height: 30px; padding: 0 8px; font-size: 13px; cursor: pointer;
     border-right: 1px solid var(--border);
   }
   .seg button:last-child { border-right: 0; }
@@ -215,11 +211,10 @@
 
   <div id="opps"></div>
   <div id="table"></div>
-  <div id="status" role="status" aria-live="polite"></div>
 
   <div id="rackBox">
     <div id="rackHead">
-      <span id="rackInfo"></span>
+      <div id="status" role="status" aria-live="polite"></div>
       <div class="seg" id="sortSeg">
         <button data-sort="color">依顏色</button>
         <button data-sort="number">依數字</button>
@@ -305,7 +300,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var oppsEl = $('opps'), tableEl = $('table'), statusEl = $('status');
-  var rackEl = $('rack'), rackInfoEl = $('rackInfo');
+  var rackEl = $('rack');
   var btnUndo = $('btnUndo'), btnDraw = $('btnDraw'), btnDone = $('btnDone');
 
   var pool = [], hands = [[], [], [], []], melded = [], table = [];
@@ -631,7 +626,6 @@
     var anyOnTable = myTurn() && selected().some(function (id) { return hands[0].indexOf(id) < 0; });
     if (anyOnTable) html += '<button class="slot back" data-slot="rack">收回</button>';
     rackEl.innerHTML = html;
-    rackInfoEl.innerHTML = '你的牌 <b>' + hands[0].length + '</b> 張' + (melded[0] || over ? '' : ' · 還沒破冰');
     Array.prototype.forEach.call($('sortSeg').children, function (b) {
       b.setAttribute('aria-pressed', b.dataset.sort === sortMode ? 'true' : 'false');
     });
