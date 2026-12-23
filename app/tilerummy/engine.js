@@ -160,6 +160,35 @@
 
   /* ---------- 電腦出牌 ---------- */
 
+  /*
+   * 電腦的個性, 名字就是打法. 每個欄位管一件事:
+   *   extend  把手上的單張接到桌上的牌組
+   *   split   插一張牌進順子中間, 把它拆成兩組
+   *   borrow  從桌上借一張牌, 和手上兩張湊成新的一組
+   *   jokers  萬用牌怎麼用: 'now' 拿到就用, 單張也直接放上桌; 'normal' 湊牌組時才用;
+   *           'last' 手牌剩 4 張以下才肯用
+   *   hold    破冰之後, 一回合出不到這麼多張就先不出 (牌堆快沒了, 或有人快出完時不藏)
+   *   miss    明明有牌可出卻沒看到, 只抽牌的機率
+   */
+  var PERSONAS = [
+    { name: '急性子', desc: '能出就出, 萬用牌一拿到就丟上桌, 常常便宜了別人',
+      extend: true, split: false, borrow: true, jokers: 'now', hold: 0, miss: 0 },
+    { name: '老實人', desc: '出自己湊好的牌組, 也會接牌, 但從不拆或借桌上的牌. 最好對付',
+      extend: true, split: false, borrow: false, jokers: 'normal', hold: 0, miss: 0 },
+    { name: '拆牌手', desc: '最會動桌面: 接牌, 拆順子, 借牌樣樣來. 最難對付',
+      extend: true, split: true, borrow: true, jokers: 'normal', hold: 0, miss: 0 },
+    { name: '藏牌王', desc: '破冰後把牌藏在手上, 等到一次能出 4 張以上才出手. 張數多不代表他落後',
+      extend: true, split: true, borrow: true, jokers: 'normal', hold: 4, miss: 0 },
+    { name: '慢郎中', desc: '什麼都會, 但常常看漏, 明明有牌可出卻只抽牌',
+      extend: true, split: true, borrow: true, jokers: 'normal', hold: 0, miss: 0.35 },
+    { name: '守財奴', desc: '萬用牌捨不得用, 手牌剩 4 張以下才肯拿出來',
+      extend: true, split: false, borrow: true, jokers: 'last', hold: 0, miss: 0 }
+  ];
+  var DEFAULT_PERSONA = PERSONAS[2];
+  var HOLD_UNTIL_POOL = 8;     // 牌堆剩這麼少就不再藏牌
+  var HOLD_UNTIL_RIVAL = 4;    // 有人手牌剩這麼少就不再藏牌
+  var MISER_HAND = 4;          // 守財奴手牌剩這麼少才肯用萬用牌
+
   /**
    * 只用手上的牌, 找出互不重疊的牌組.
    * byPoints = false: 出最多張; true: 分數最高 (破冰用).
@@ -246,8 +275,9 @@
   }
 
   // 把一張牌放進牌組: 直接接上, 或插進順子中間把它拆成兩組. 回傳新的牌組們, 做不到回傳 null
-  function joinInto(set, t) {
+  function joinInto(set, t, allowSplit) {
     if (analyze(set.concat(t))) return [set.concat(t)];
+    if (!allowSplit) return null;
     var run = plainRun(set);
     if (!run || isJoker(t) || color(t) !== color(run[0])) return null;
     var v = num(t);
@@ -270,15 +300,16 @@
   function removeFrom(list, id) { list.splice(list.indexOf(id), 1); }
 
   // 把手上的單張接到桌上的牌組, 接到不能再接為止
-  function extendTable(hand, table, placed) {
+  function extendTable(hand, table, placed, persona) {
     var any = false, again = true;
     while (again) {
       again = false;
       for (var h = 0; h < hand.length && !again; h++) {
         var t = hand[h];
-        if (isJoker(t) && hand.length > 3) continue;   // 萬用牌先留著, 快出完了才直接放上桌
+        // 萬用牌單張放上桌很浪費: 急性子照放, 其他人快出完了才放
+        if (isJoker(t) && persona.jokers !== 'now' && hand.length > 3) continue;
         for (var s = 0; s < table.length; s++) {
-          var parts = joinInto(table[s], t);
+          var parts = joinInto(table[s], t, persona.split);
           if (!parts) continue;
           table.splice.apply(table, [s, 1].concat(parts));
           hand.splice(h, 1);
@@ -292,13 +323,14 @@
   }
 
   // 從桌上借一張牌, 和手上兩張湊成新的一組. 一次只做一筆
-  function borrowOnce(hand, table, placed) {
+  function borrowOnce(hand, table, placed, keepJokers) {
     for (var s = 0; s < table.length; s++) {
       for (var xi = 0; xi < table[s].length; xi++) {
         var x = table[s][xi];
         for (var a = 0; a < hand.length; a++) {
           for (var b = a + 1; b < hand.length; b++) {
-            if (isJoker(hand[a]) && isJoker(hand[b])) continue;
+            var jokersUsed = isJoker(hand[a]) + isJoker(hand[b]);
+            if (jokersUsed === 2 || (jokersUsed && keepJokers)) continue;
             var trio = [hand[a], hand[b], x];
             if (!analyze(trio)) continue;
             var rest = without(table[s], x);
@@ -325,18 +357,28 @@
   }
 
   /**
-   * 電腦的一個回合. 傳入 { hand, table, melded }, 不會改動傳入的資料.
+   * 電腦的一個回合. 不會改動傳入的資料.
+   *   state: { hand, table, melded, persona, pool (牌堆剩幾張), rivals (其他人手牌最少的那個剩幾張) }
+   *   persona 沒給就用技巧最完整的那一個; pool 和 rivals 沒給就當作不需要藏牌.
    * 有牌可出: 回傳 { hand, table, placed } (新的手牌, 新的桌面, 這回合出的牌).
-   * 沒牌可出: 回傳 null, 由呼叫的人讓它抽牌.
+   * 不出牌: 回傳 null, 由呼叫的人讓它抽牌.
    *
    * 電腦只做局部的更動 (開新組, 接牌, 插牌拆順子, 借一張), 桌上原有牌組的位置不會亂跳.
    */
-  function botMove(state) {
+  function botMove(state, rng) {
+    var persona = state.persona || DEFAULT_PERSONA;
     var hand = state.hand.slice(), table = state.table.map(copy), placed = [];
 
+    // 牌堆還有牌才會看漏; 牌堆空了還看漏, 整局會卡住
+    if (persona.miss && state.pool > 0 && (rng || Math.random)() < persona.miss) return null;
+
+    // 守財奴: 手牌還多的時候, 當作手上沒有萬用牌
+    function keepJokers() { return persona.jokers === 'last' && hand.length > MISER_HAND; }
+    function usable() { return keepJokers() ? hand.filter(function (id) { return !isJoker(id); }) : hand; }
+
     if (!state.melded) {
-      var open = findMelds(hand, false);
-      if (open.points < OPEN_POINTS) open = findMelds(hand, true);
+      var open = findMelds(usable(), false);
+      if (open.points < OPEN_POINTS) open = findMelds(usable(), true);
       if (open.points < OPEN_POINTS) return null;
       placeMelds(open, hand, table, placed);
       return { hand: hand, table: table, placed: placed };
@@ -344,11 +386,16 @@
 
     var changed = true;
     while (changed && hand.length) {
-      changed = placeMelds(findMelds(hand, false), hand, table, placed);
-      if (extendTable(hand, table, placed)) changed = true;
-      if (!changed) changed = borrowOnce(hand, table, placed);
+      changed = placeMelds(findMelds(usable(), false), hand, table, placed);
+      if (persona.extend && extendTable(hand, table, placed, persona)) changed = true;
+      if (!changed && persona.borrow) changed = borrowOnce(hand, table, placed, keepJokers());
     }
-    return placed.length ? { hand: hand, table: table, placed: placed } : null;
+    if (!placed.length) return null;
+
+    // 藏牌: 出不完, 張數又不夠多, 而且還不急, 就先留著
+    var calm = state.pool > HOLD_UNTIL_POOL && state.rivals > HOLD_UNTIL_RIVAL;
+    if (hand.length && placed.length < persona.hold && calm) return null;
+    return { hand: hand, table: table, placed: placed };
   }
 
   var api = {
@@ -358,7 +405,7 @@
     analyze: analyze, arrange: arrange, setKey: setKey,
     sortByColor: sortByColor, sortByNumber: sortByNumber, handPoints: handPoints,
     validateTurn: validateTurn,
-    findMelds: findMelds, botMove: botMove
+    PERSONAS: PERSONAS, findMelds: findMelds, botMove: botMove
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TileRummy = api;

@@ -3,6 +3,7 @@
  *
  * 1. 牌組判定的固定案例.
  * 2. 讓四個電腦互打很多局, 每一步都用 validateTurn 檢查合不合規則, 並確認 106 張牌沒有多也沒有少.
+ *    每個座位隨機抽一個個性, 最後列出每個個性的勝率 (四人桌, 實力相當時大約 25%).
  */
 'use strict';
 
@@ -87,11 +88,21 @@ function playGame(seed) {
   var deck = E.shuffledDeck(rng), hands = [[], [], [], []], melded = [false, false, false, false];
   for (var r = 0; r < E.HAND_SIZE; r++) for (var p = 0; p < 4; p++) hands[p].push(deck.pop());
   var table = [], who = Math.floor(rng() * 4), passes = 0, turns = 0, slowest = 0;
+  var seats = hands.map(function () { return E.PERSONAS[Math.floor(rng() * E.PERSONAS.length)]; });
+  function done(winner, left) {
+    if (winner === -1) {   // 牌堆抽完大家都卡住: 手上分數最少的人贏
+      winner = 0;
+      for (var i = 1; i < 4; i++) if (E.handPoints(hands[i]) < E.handPoints(hands[winner])) winner = i;
+      return { winner: winner, stuck: true, seats: seats, turns: turns, slowest: slowest, left: left };
+    }
+    return { winner: winner, stuck: false, seats: seats, turns: turns, slowest: slowest, left: left };
+  }
 
   while (turns < 2000) {
     turns++;
     var started = Date.now();
-    var mv = E.botMove({ hand: hands[who], table: table, melded: melded[who] });
+    var rivals = Math.min.apply(null, hands.filter(function (h, i) { return i !== who; }).map(function (h) { return h.length; }));
+    var mv = E.botMove({ hand: hands[who], table: table, melded: melded[who], persona: seats[who], pool: deck.length, rivals: rivals }, rng);
     slowest = Math.max(slowest, Date.now() - started);
     if (mv) {
       var v = E.validateTurn({ before: table, after: mv.table, hand: hands[who], melded: melded[who] });
@@ -108,20 +119,26 @@ function playGame(seed) {
     var uniq = {};
     all.forEach(function (id) { uniq[id] = true; });
     check(all.length === E.TILE_COUNT && Object.keys(uniq).length === E.TILE_COUNT, 'seed ' + seed + ' 牌的總數不對');
-    if (!hands[who].length) return { winner: who, turns: turns, slowest: slowest, left: deck.length };
-    if (passes >= 4) return { winner: -1, turns: turns, slowest: slowest, left: 0 };
-    if (failures > 20) return { winner: -2, turns: turns, slowest: slowest, left: deck.length };
+    if (!hands[who].length) return done(who, deck.length);
+    if (passes >= 4) return done(-1, 0);
+    if (failures > 20) return done(-2, deck.length);
     who = (who + 1) % 4;
   }
   check(false, 'seed ' + seed + ' 打了 2000 手還沒結束');
-  return { winner: -2, turns: turns, slowest: slowest, left: deck.length };
+  return done(-2, deck.length);
 }
 
 var games = +process.argv[2] || 300;
 var stats = { won: 0, stuck: 0, turns: 0, slowest: 0, left: 0 };
+var seated = {}, wins = {};
 for (var g = 1; g <= games && failures <= 20; g++) {
   var res = playGame(g);
-  if (res.winner >= 0) stats.won++; else if (res.winner === -1) stats.stuck++;
+  if (res.winner < 0) continue;
+  if (res.stuck) stats.stuck++; else stats.won++;
+  res.seats.forEach(function (ps, i) {
+    seated[ps.name] = (seated[ps.name] || 0) + 1;
+    if (i === res.winner) wins[ps.name] = (wins[ps.name] || 0) + 1;
+  });
   stats.turns += res.turns; stats.left += res.left;
   stats.slowest = Math.max(stats.slowest, res.slowest);
 }
@@ -130,5 +147,8 @@ console.log(games + ' 局: 有人出完 ' + stats.won + ', 牌堆抽完大家都
   ', 平均每人 ' + (stats.turns / games / 4).toFixed(1) + ' 回合' +
   ', 結束時牌堆平均剩 ' + (stats.left / games).toFixed(1) + ' 張' +
   ', 最慢的一手 ' + stats.slowest + ' ms');
+console.log('各個性的勝率: ' + E.PERSONAS.map(function (ps) {
+  return ps.name + ' ' + (100 * (wins[ps.name] || 0) / (seated[ps.name] || 1)).toFixed(0) + '%';
+}).join(', '));
 console.log(failures ? failures + ' 個檢查沒過' : '全部通過');
 process.exit(failures ? 1 : 0);

@@ -69,11 +69,12 @@
   #opps { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 6px; flex: none; }
   .opp {
     background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-    padding: 5px 7px; min-width: 0; font-size: 12px; line-height: 1.45;
+    padding: 5px 7px; min-width: 0; font-size: 12px; line-height: 1.45; text-align: left;
   }
+  button.opp { cursor: pointer; }
   .opp.turn { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .opp .who { display: flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; }
-  .opp .info { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opp .info { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .opp .info b { color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
   .opp.pool { text-align: center; padding: 5px 10px; }
   .tag {
@@ -199,6 +200,10 @@
   .sheet th { font-weight: 400; color: var(--muted); font-size: 12px; }
   .sheet th:first-child, .sheet td:first-child { text-align: left; }
   .sheet tr.win td { color: var(--ok); font-weight: 600; }
+  .sheet td .tag { margin-right: 6px; vertical-align: -3px; }
+  .sheet #personaList { margin-top: 6px; }
+  .sheet #personaList strong { color: var(--ink); }
+  .sheet #resultTotal { margin: 10px 0 0; }
   .sheet .close {
     display: block; width: 100%; margin-top: 14px; min-height: 48px; border-radius: 10px; cursor: pointer;
     border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: 16px; font-weight: 600;
@@ -240,7 +245,7 @@
 <div class="overlay" id="help" hidden>
   <div class="sheet">
     <h2>玩法</h2>
-    <p>你和三個電腦輪流出牌, 最先把手上的牌出完的人贏</p>
+    <p>你和三個電腦對手輪流出牌, 最先把手上的牌出完的人贏</p>
     <h3>牌</h3>
     <ul>
       <li>數字 1 到 13, 四種顏色 (每種顏色有自己的形狀), 每張都有兩份. 另外有 2 張萬用牌 (星星)</li>
@@ -266,8 +271,14 @@
       <li>左上角有小圓點的牌是這回合從手上放出去的, 選起來再點 "收回" 可以拿回手上</li>
       <li>紅色虛線框: 這一組還不成立</li>
       <li>復原: 回到這回合剛開始的樣子. 桌面沒動過才能抽牌</li>
-      <li>牌右上角的 A / B / C: 你上次出手之後, 哪個電腦放的牌</li>
+      <li>牌右上角的 A / B / C: 你上次出手之後, 哪個對手放的牌</li>
     </ul>
+    <h3>對手</h3>
+    <ul>
+      <li>每局從下面 6 種個性抽 3 個, 名字就是他的打法. 這局沒抽到的, 之後幾局會出現</li>
+      <li>遊戲中點上方的對手, 可以看他的打法</li>
+    </ul>
+    <ul id="personaList"></ul>
     <h3>結束與計分</h3>
     <ul>
       <li>有人出完牌就結束. 其他人手上剩的分數加起來給贏家, 自己扣掉那些分數. 萬用牌留在手上算 30 分</li>
@@ -282,6 +293,7 @@
     <h2 id="resultTitle"></h2>
     <p id="resultNote"></p>
     <table id="resultTable"></table>
+    <p id="resultTotal"></p>
     <button class="close" id="btnAgain">再來一局</button>
   </div>
 </div>
@@ -291,11 +303,12 @@
 (function () {
   'use strict';
   var E = TileRummy;
-  var NAMES = ['你', '電腦 A', '電腦 B', '電腦 C'];
+  var POOL_KEY = 'tilerummy.pool';     // 還沒輪到的個性, 讓每個個性都會出場
   var TAGS = ['', 'A', 'B', 'C'];
   var COLOR_NAMES = ['紅', '藍', '綠', '橘'];
   var BOT_DELAY = 650;                 // 電腦出手前停一下, 讓人看得出輪到誰
   var SAVE_KEY = 'tilerummy.save';
+  var SAVE_VERSION = 2;
 
   var $ = function (id) { return document.getElementById(id); };
   var oppsEl = $('opps'), tableEl = $('table'), statusEl = $('status');
@@ -311,8 +324,9 @@
   var start = null;                    // 你的回合開始時的桌面和手牌, 用來復原和檢查
   var drawn = -1;                      // 你最近抽到的那張
   var sortMode = 'color';
-  var scores = [0, 0, 0, 0];
-  var flash = '';                      // 只顯示一次的提示
+  var cast = [-1, -1, -1, -1];         // 每個座位是 E.PERSONAS 的第幾個個性 (座位 0 是你)
+  var total = 0, rounds = 0;           // 你的累計分數和打了幾局
+  var flash = null;                    // 只顯示一次的提示: [文字, 樣式]
   var gen = 0;                         // 每次開新局就 +1, 讓舊的計時器失效
 
   function later(fn, ms) {
@@ -323,6 +337,26 @@
   function tableKey(t) { return t.map(E.setKey).join('|'); }
   function selected() { return Object.keys(sel).map(Number); }
   function myTurn() { return turn === 0 && !over; }
+  function persona(p) { return E.PERSONAS[cast[p]]; }
+  function nameOf(p) { return p === 0 ? '你' : persona(p).name; }
+
+  /* ---------- 對手的個性 ---------- */
+  // 每局抽三個. 抽過的先不再出現, 全部輪過一遍才重新洗
+  function drawCast() {
+    var pool = [];
+    try { pool = JSON.parse(localStorage.getItem(POOL_KEY) || '[]'); } catch (e) { /* 讀不到就重新洗 */ }
+    if (!Array.isArray(pool)) pool = [];
+    pool = pool.filter(function (i) { return E.PERSONAS[i]; });
+    var picked = [];
+    while (picked.length < 3) {
+      if (!pool.length) {
+        for (var i = 0; i < E.PERSONAS.length; i++) if (picked.indexOf(i) < 0) pool.push(i);
+      }
+      picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    try { localStorage.setItem(POOL_KEY, JSON.stringify(pool)); } catch (e) { /* 存不了就下次重新洗 */ }
+    return [-1].concat(picked);
+  }
   function sortHand() {
     hands[0] = sortMode === 'color' ? E.sortByColor(hands[0]) : E.sortByNumber(hands[0]);
   }
@@ -331,8 +365,8 @@
   function save() {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
-        v: 1, pool: pool, hands: hands, melded: melded, table: table, passes: passes,
-        notes: notes, marks: marks, drawn: drawn, sortMode: sortMode, scores: scores
+        v: SAVE_VERSION, pool: pool, hands: hands, melded: melded, table: table, passes: passes,
+        notes: notes, marks: marks, drawn: drawn, sortMode: sortMode, cast: cast, total: total, rounds: rounds
       }));
     } catch (e) { /* 存不了就不存, 不影響這一局 */ }
   }
@@ -342,7 +376,8 @@
   function load() {
     var d;
     try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return false; }
-    if (!d || d.v !== 1 || !Array.isArray(d.hands) || d.hands.length !== 4) return false;
+    if (!d || d.v !== SAVE_VERSION || !Array.isArray(d.hands) || d.hands.length !== 4) return false;
+    if (!Array.isArray(d.cast) || [1, 2, 3].some(function (p) { return !E.PERSONAS[d.cast[p]]; })) return false;
     var seen = {}, count = 0;
     [d.pool].concat(d.hands, d.table).forEach(function (list) {
       list.forEach(function (id) { if (!seen[id]) { seen[id] = true; count++; } });
@@ -350,7 +385,7 @@
     if (count !== E.TILE_COUNT) return false;
     pool = d.pool; hands = d.hands; melded = d.melded; table = d.table; passes = d.passes || 0;
     notes = d.notes; marks = d.marks || {}; drawn = d.drawn; sortMode = d.sortMode || 'color';
-    scores = d.scores || [0, 0, 0, 0];
+    cast = d.cast; total = d.total || 0; rounds = d.rounds || 0;
     return true;
   }
 
@@ -363,6 +398,7 @@
     pool = deck; table = []; melded = [false, false, false, false];
     notes = ['', '', '', '']; marks = {}; fresh = {}; sel = {};
     passes = 0; drawn = -1; over = false; start = null;
+    cast = drawCast();
     sortHand();
     $('result').hidden = true;
     turn = Math.floor(Math.random() * 4);
@@ -392,7 +428,11 @@
 
   function botTurn() {
     var p = turn;
-    var mv = E.botMove({ hand: hands[p], table: table, melded: melded[p] });
+    var rivals = Math.min.apply(null, hands.filter(function (h, i) { return i !== p; }).map(function (h) { return h.length; }));
+    var mv = E.botMove({
+      hand: hands[p], table: table, melded: melded[p],
+      persona: persona(p), pool: pool.length, rivals: rivals
+    });
     if (mv) {
       notes[p] = '出' + mv.placed.length + '張';
       table = mv.table; hands[p] = mv.hand; melded[p] = true; passes = 0;
@@ -427,21 +467,22 @@
       round[i] = pts[winner] - pts[i];
       round[winner] -= round[i];
     }
-    for (i = 0; i < 4; i++) scores[i] += round[i];
+    total += round[0]; rounds++;
     over = true; turn = -1; start = null; sel = {};
     clearSave();
     render();
 
-    $('resultTitle').textContent = winner === 0 ? '你贏了' : NAMES[winner] + ' 贏了';
+    $('resultTitle').textContent = nameOf(winner) + '贏了';
     $('resultNote').textContent = stuck
       ? '牌堆抽完, 大家都出不了牌. 手上分數最少的人贏'
-      : (winner === 0 ? '你最先把牌出完' : NAMES[winner] + ' 最先把牌出完');
-    var rows = '<tr><th>玩家</th><th>剩牌</th><th>手上分數</th><th>本局</th><th>累計</th></tr>';
+      : nameOf(winner) + '最先把牌出完';
+    var rows = '<tr><th>玩家</th><th>剩牌</th><th>手上分數</th><th>本局</th></tr>';
     for (i = 0; i < 4; i++) {
-      rows += '<tr' + (i === winner ? ' class="win"' : '') + '><td>' + NAMES[i] + '</td><td>' + hands[i].length +
-        ' 張</td><td>' + pts[i] + '</td><td>' + signed(round[i]) + '</td><td>' + signed(scores[i]) + '</td></tr>';
+      rows += '<tr' + (i === winner ? ' class="win"' : '') + '><td>' + tagHTML(i) + nameOf(i) + '</td><td>' + hands[i].length +
+        ' 張</td><td>' + pts[i] + '</td><td>' + signed(round[i]) + '</td></tr>';
     }
     $('resultTable').innerHTML = rows;
+    $('resultTotal').textContent = '你的累計: ' + signed(total) + ' 分 (' + rounds + ' 局). 下一局會換一批對手';
     $('result').hidden = false;
   }
   function signed(n) { return n > 0 ? '+' + n : String(n); }
@@ -453,7 +494,7 @@
   function checkTurn() {
     return E.validateTurn({ before: start.table, after: table, hand: start.hand, melded: melded[0] });
   }
-  function tell(text) { flash = text; render(); }
+  function tell(text, kind) { flash = [text, kind || 'bad']; render(); }
 
   function tapTile(id, onTable) {
     if (over) return;
@@ -560,12 +601,14 @@
       (tag ? '<u class="tag p' + tag + '">' + TAGS[tag] + '</u>' : '') + '</button>';
   }
 
+  function tagHTML(p) { return p ? '<i class="tag p' + p + '">' + TAGS[p] + '</i>' : ''; }
+
   function renderOpps() {
     var html = '';
     for (var p = 1; p < 4; p++) {
-      html += '<div class="opp' + (p === turn ? ' turn' : '') + '">' +
-        '<div class="who"><i class="tag p' + p + '">' + TAGS[p] + '</i>' + NAMES[p] + '</div>' +
-        '<div class="info"><b>' + hands[p].length + '</b>張' + (notes[p] ? ' · ' + notes[p] : '') + '</div></div>';
+      html += '<button class="opp' + (p === turn ? ' turn' : '') + '" data-p="' + p + '">' +
+        '<span class="who">' + tagHTML(p) + nameOf(p) + '</span>' +
+        '<span class="info"><b>' + hands[p].length + '</b>張' + (notes[p] ? ' · ' + notes[p] : '') + '</span></button>';
     }
     html += '<div class="opp pool"><div class="who">牌堆</div><div class="info"><b>' + pool.length + '</b></div></div>';
     oppsEl.innerHTML = html;
@@ -603,7 +646,7 @@
 
   function statusFor(check) {
     if (over) return ['這一局結束了', ''];
-    if (turn !== 0) return [NAMES[turn] + ' 出牌中…', ''];
+    if (turn !== 0) return [nameOf(turn) + '出牌中…', ''];
     if (!modified()) {
       return [melded[0]
         ? '輪到你. 點牌選取, 再點 + 放上桌. 出不了就' + (pool.length ? '抽牌' : '跳過')
@@ -624,8 +667,8 @@
     btnDraw.disabled = !mine || modified();
     btnDraw.textContent = pool.length ? '抽牌' : '跳過';
     btnDone.disabled = !(check && check.ok);
-    var st = flash ? [flash, 'bad'] : statusFor(check);
-    flash = '';
+    var st = flash || statusFor(check);
+    flash = null;
     statusEl.textContent = st[0];
     statusEl.className = st[1];
   }
@@ -652,6 +695,12 @@
   tableEl.addEventListener('click', onBoardClick(true));
   rackEl.addEventListener('click', onBoardClick(false));
 
+  // 點對手: 看他的打法
+  oppsEl.addEventListener('click', function (ev) {
+    var chip = ev.target.closest('[data-p]');
+    if (chip) tell(nameOf(+chip.dataset.p) + ': ' + persona(+chip.dataset.p).desc, 'me');
+  });
+
   $('sortSeg').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-sort]');
     if (!b) return;
@@ -669,9 +718,13 @@
   $('btnAgain').addEventListener('click', newGame);
   $('btnNew').addEventListener('click', function () {
     if (!over && !window.confirm('放棄這一局, 重新發牌?')) return;
-    scores = [0, 0, 0, 0];
+    total = 0; rounds = 0;
     newGame();
   });
+
+  $('personaList').innerHTML = E.PERSONAS.map(function (ps) {
+    return '<li><strong>' + ps.name + '</strong>: ' + ps.desc + '</li>';
+  }).join('');
 
   if (load()) { over = false; turn = 0; beginMine(); }
   else newGame();
