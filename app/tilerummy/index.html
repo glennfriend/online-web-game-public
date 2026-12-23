@@ -60,6 +60,9 @@
   h1 { margin: 0; font-size: 19px; letter-spacing: 2px; }
   h1 small { font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
   header .tools { display: flex; gap: 6px; }
+  /* 上一回合花的時間: 放在標題和按鈕中間的空位 */
+  #lastTurn { flex: 1; min-width: 0; text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #lastTurn b { color: var(--ink); font-size: 14px; }
   header button {
     border: 1px solid var(--border); background: var(--panel); border-radius: 8px;
     min-height: 32px; padding: 0 12px; font-size: 13px; cursor: pointer;
@@ -161,7 +164,7 @@
   .actions { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 6px; flex: none; }
   .actions button {
     border: 1px solid var(--border); background: var(--panel); border-radius: 10px;
-    min-height: 48px; font-size: 16px; cursor: pointer;
+    min-height: 40px; font-size: 15px; cursor: pointer;
   }
   .actions button:active { transform: scale(0.97); }
   .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
@@ -214,6 +217,7 @@
 <main>
   <header>
     <h1>數字牌<small>Rummy</small></h1>
+    <span id="lastTurn"></span>
     <div class="tools">
       <button id="btnHelp">玩法</button>
       <button id="btnNew">新局</button>
@@ -266,6 +270,7 @@
       <li>紅色虛線框: 這一組還不成立</li>
       <li>復原: 回到這回合剛開始的樣子. 桌面沒動過才能抽牌</li>
       <li>完成不能按的時候, 按鈕上會寫原因</li>
+      <li>最上面的 "上回合 00:42": 你上一個回合花了多久. 輪到你時開始算, 回合結束才顯示</li>
       <li>手牌右下角的 "顏色 / 數字": 切換手牌的排序</li>
       <li>牌多的時候, 所有牌會一起縮小, 讓桌面不用捲動</li>
       <li>牌右上角的 A / B / C: 你上次出手之後, 哪個對手放的牌</li>
@@ -323,6 +328,7 @@
   var sortMode = 'color';
   var cast = [-1, -1, -1, -1];         // 每個座位是 E.PERSONAS 的第幾個個性 (座位 0 是你)
   var total = 0, rounds = 0;           // 你的累計分數和打了幾局
+  var lastMs = null;                   // 你上一回合花了多久 (毫秒), null = 這一局還沒有
   var gen = 0;                         // 每次開新局就 +1, 讓舊的計時器失效
 
   function later(fn, ms) {
@@ -362,7 +368,8 @@
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         v: SAVE_VERSION, pool: pool, hands: hands, melded: melded, table: table, passes: passes,
-        notes: notes, marks: marks, drawn: drawn, sortMode: sortMode, cast: cast, total: total, rounds: rounds
+        notes: notes, marks: marks, drawn: drawn, sortMode: sortMode, cast: cast, total: total, rounds: rounds,
+        lastMs: lastMs
       }));
     } catch (e) { /* 存不了就不存, 不影響這一局 */ }
   }
@@ -382,7 +389,26 @@
     pool = d.pool; hands = d.hands; melded = d.melded; table = d.table; passes = d.passes || 0;
     notes = d.notes; marks = d.marks || {}; drawn = d.drawn; sortMode = d.sortMode || 'color';
     cast = d.cast; total = d.total || 0; rounds = d.rounds || 0;
+    lastMs = typeof d.lastMs === 'number' ? d.lastMs : null;
     return true;
+  }
+
+  /* ---------- 回合計時: 輪到你時開始算, 過程中不顯示, 回合結束才顯示這回合花了多久 ----------
+     畫面被切到背景 (鎖螢幕, 換 app) 的時間不算 */
+  var clock = { since: 0, banked: 0 };   // since: 這一段從什麼時候開始算, 0 = 沒在算. banked: 之前幾段加起來
+  function clockPause() {
+    if (clock.since) { clock.banked += Date.now() - clock.since; clock.since = 0; }
+  }
+  function clockStart() { clock.banked = 0; clock.since = document.hidden ? 0 : Date.now(); }
+  function clockStop() { clockPause(); lastMs = clock.banked; }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) clockPause();
+    else if (myTurn() && start && !clock.since) clock.since = Date.now();
+  });
+  // 05:21 這樣的格式
+  function mmss(ms) {
+    var sec = Math.floor(ms / 1000), two = function (n) { return (n < 10 ? '0' : '') + n; };
+    return two(Math.floor(sec / 60)) + ':' + two(sec % 60);
   }
 
   /* ---------- 流程 ---------- */
@@ -393,7 +419,7 @@
     for (var r = 0; r < E.HAND_SIZE; r++) for (var p = 0; p < 4; p++) hands[p].push(deck.pop());
     pool = deck; table = []; melded = [false, false, false, false];
     notes = ['', '', '', '']; marks = {}; fresh = {}; sel = {};
-    passes = 0; drawn = -1; over = false; start = null;
+    passes = 0; drawn = -1; over = false; start = null; lastMs = null;
     cast = drawCast();
     sortHand();
     $('result').hidden = true;
@@ -419,6 +445,7 @@
     // 等電腦的時候先選好的手牌留著, 其他的取消
     selected().forEach(function (id) { if (!inHand[id]) delete sel[id]; });
     save();
+    clockStart();
     render();
   }
 
@@ -444,6 +471,7 @@
   }
 
   function endMine() {
+    clockStop();
     marks = {}; sel = {}; start = null;
     if (!hands[0].length) { endGame(0); return; }
     if (passes >= 4) { endGame(-1); return; }
@@ -664,6 +692,7 @@
     btnDone.disabled = !(check && check.ok);
     btnDone.textContent = why ? whyNot(check) : '完成';
     btnDone.classList.toggle('why', why);
+    $('lastTurn').innerHTML = lastMs === null ? '' : '上回合 <b>' + mmss(lastMs) + '</b>';
   }
 
   /* 牌的大小: 桌面不捲動, 所以從最大的尺寸往下找, 用第一個讓桌面放得下所有牌的尺寸.
