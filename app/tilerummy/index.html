@@ -90,23 +90,18 @@
   .tile {
     position: relative; flex: none;
     width: var(--tw); height: var(--th);
-    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    display: inline-flex; align-items: center; justify-content: center;
     padding: 0; border: 1px solid var(--tile-edge); border-radius: 5px;
     background: var(--tile); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
-    font-size: calc(var(--tw) * 0.6); font-weight: 700; line-height: 1; letter-spacing: -0.5px;
+    font-size: calc(var(--tw) * 0.72); font-weight: 700; line-height: 1; letter-spacing: -1px;
     font-variant-numeric: tabular-nums; cursor: pointer;
     -webkit-appearance: none; appearance: none;
   }
   .tile b { font-weight: 700; }
-  /* 每個顏色配一個形狀, 不靠顏色也分得出來 */
-  .tile i { display: block; width: calc(var(--tw) * 0.22); height: calc(var(--tw) * 0.22); background: currentColor; }
   .tile.c0 { color: #cf2e4e; }
-  .tile.c0 i { border-radius: 50%; }
   .tile.c1 { color: #1c63c9; }
-  .tile.c1 i { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
   .tile.c2 { color: #17834f; }
   .tile.c3 { color: #b56a00; }
-  .tile.c3 i { transform: rotate(45deg) scale(0.86); }
   .tile.joker { color: #6a3fcf; }
   .tile .star {
     display: block; width: calc(var(--tw) * 0.72); height: calc(var(--tw) * 0.72); background: currentColor;
@@ -165,8 +160,7 @@
     display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px;
     max-height: 178px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 1px 2px;
   }
-  #rack .tile { width: auto; height: auto; aspect-ratio: 3 / 4; font-size: 21px; border-radius: 6px; }
-  #rack .tile i { width: 8px; height: 8px; }
+  #rack .tile { width: auto; height: auto; aspect-ratio: 3 / 4; font-size: 26px; border-radius: 6px; }
   #rack .tile .star { width: 26px; height: 26px; }
   #rack .tile.new { background: #fff3c4; }
   #rack .slot.back { grid-column: span 2; width: auto; height: auto; font-size: 13px; }
@@ -248,7 +242,7 @@
     <p>你和三個電腦對手輪流出牌, 最先把手上的牌出完的人贏</p>
     <h3>牌</h3>
     <ul>
-      <li>數字 1 到 13, 四種顏色 (每種顏色有自己的形狀), 每張都有兩份. 另外有 2 張萬用牌 (星星)</li>
+      <li>數字 1 到 13, 四種顏色, 每張都有兩份. 另外有 2 張萬用牌 (星星)</li>
       <li>每人一開始 14 張</li>
     </ul>
     <h3>牌組</h3>
@@ -597,7 +591,7 @@
     var label = joker ? '萬用牌' : COLOR_NAMES[E.color(id)] + ' ' + E.num(id);
     return '<button class="tile ' + (joker ? 'joker' : 'c' + E.color(id)) + (sel[id] ? ' sel' : '') + (cls || '') +
       '" data-t="' + id + '" aria-label="' + label + '" aria-pressed="' + (sel[id] ? 'true' : 'false') + '">' +
-      (joker ? '<b class="star"></b>' : '<b>' + E.num(id) + '</b><i></i>') +
+      (joker ? '<b class="star"></b>' : '<b>' + E.num(id) + '</b>') +
       (tag ? '<u class="tag p' + tag + '">' + TAGS[tag] + '</u>' : '') + '</button>';
   }
 
