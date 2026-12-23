@@ -14,7 +14,7 @@
 - [圍牆棋](https://glennfriend.github.io/online-web-game-public/app/walls/) — 走棋、蓋牆、圍地盤。2 ~ 4 人,和電腦對戰,可選破牆道具。
 - [骰子占地](https://glennfriend.github.io/online-web-game-public/app/dice/) — 擲骰子搶地盤:用骰子多的區域進攻鄰居,占領整張地圖。2 ~ 6 人,和電腦對戰,每局地圖隨機。
 - [消珠RL](https://glennfriend.github.io/online-web-game-public/app/match3/) — 光暗火水木心三消,6×5 版面,一局 20 關、每關 20 回合,過關可三選一拿卡片。
-- [磚牌 Tile Rummy](https://glennfriend.github.io/online-web-game-public/app/tilerummy/) — 數字牌湊順子和同數組, 第一次出牌要 30 分, 之後可以重組桌上所有的牌. 和 3 個電腦對戰, 先出完的人贏. 對手每局從 6 種個性抽 3 個, 名字就是打法. 引擎自我檢查 (也會列出各個性的勝率): `node tools/tilerummy/selftest.js`.
+- [數字牌 Rummy](https://glennfriend.github.io/online-web-game-public/app/tilerummy/) — 數字牌湊順子和同數組, 第一次出牌要 30 分, 之後可以重組桌上所有的牌. 和 3 個電腦對戰, 先出完的人贏. 對手每局從 6 種個性抽 3 個, 名字就是打法. 引擎自我檢查 (也會列出各個性的勝率): `node tools/tilerummy/selftest.js`.
 
 ## 怎麼玩
 

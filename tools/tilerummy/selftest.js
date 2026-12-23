@@ -1,5 +1,5 @@
 /*
- * 磚牌引擎的自我檢查. 用法: node tools/tilerummy/selftest.js [局數]
+ * 數字牌 Rummy 引擎的自我檢查. 用法: node tools/tilerummy/selftest.js [局數]
  *
  * 1. 牌組判定的固定案例.
  * 2. 讓四個電腦互打很多局, 每一步都用 validateTurn 檢查合不合規則, 並確認 106 張牌沒有多也沒有少.
