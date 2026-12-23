@@ -46,10 +46,10 @@
   }
   button { font: inherit; color: inherit; touch-action: manipulation; }
 
-  /* 整頁固定一個畫面高: 上面是對手和桌面, 下面是自己的牌和按鈕. 只有桌面和手牌區自己捲動 */
+  /* 整頁固定一個畫面高: 上面是對手和桌面, 下面是自己的牌和按鈕. 沒有任何區塊需要捲動 */
   main {
-    /* 桌上牌的寬度: 大部分時間都在操作桌面, 所以牌盡量大. 手機上一排剛好放得下兩組四張的牌 */
-    --tw: clamp(26px, calc((100vw - 90px) / 8), 40px);
+    /* 牌的寬度由 fitTiles() 決定: 牌少時盡量大, 牌多了整體縮小到桌面剛好放得下. 這裡是程式跑之前的預設值 */
+    --tw: 34px;
     --th: calc(var(--tw) * 1.32);
     width: 100%; max-width: 760px;
     height: 100vh; height: 100dvh;
@@ -122,13 +122,13 @@
   /* 桌面 */
   #table {
     flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-    display: flex; flex-wrap: wrap; align-content: flex-start; gap: 9px 8px;
+    display: flex; flex-wrap: wrap; align-content: flex-start; gap: calc(var(--tw) * 0.26) 8px;
     padding: 8px 6px; background: var(--table); border: 1px solid var(--border); border-radius: 12px;
   }
   .set { display: flex; flex-wrap: wrap; gap: 1px; border-radius: 6px; }
   .set.bad { outline: 2px dashed var(--bad); outline-offset: 2px; }
   .slot {
-    flex: none; width: 24px; height: var(--th); padding: 0;
+    flex: none; width: clamp(16px, calc(var(--tw) * 0.7), 24px); height: var(--th); padding: 0;
     border: 1.5px dashed var(--border); border-radius: 5px; background: transparent;
     color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer;
   }
@@ -153,9 +153,9 @@
   .seg button:last-child { border-right: 0; }
   .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
   #rack {
-    /* 手牌和桌上的牌同一個尺寸 (--tw, --th), 最多顯示三排, 再多就捲動 */
+    /* 手牌和桌上的牌同一個尺寸 (--tw, --th), 全部排出來不捲動 */
     display: grid; grid-template-columns: repeat(auto-fill, var(--tw)); gap: 4px; justify-content: space-between;
-    max-height: calc(var(--th) * 3 + 20px); overflow-y: auto; overscroll-behavior: contain; padding: 8px 1px 2px;
+    padding: 8px 1px 2px;
   }
   #rack .tile.new { background: #fff3c4; }
   #rack .slot.back { grid-column: span 2; width: auto; font-size: 13px; }
@@ -300,7 +300,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var oppsEl = $('opps'), tableEl = $('table'), statusEl = $('status');
-  var rackEl = $('rack');
+  var rackEl = $('rack'), mainEl = document.querySelector('main');
   var btnUndo = $('btnUndo'), btnDraw = $('btnDraw'), btnDone = $('btnDone');
 
   var pool = [], hands = [[], [], [], []], melded = [], table = [];
@@ -616,9 +616,6 @@
     if (!table.length) html += '<span class="empty">桌上還沒有牌</span>';
     html += '<button class="slot new" data-slot="new">+ 新牌組</button>';
     tableEl.innerHTML = html;
-    // 電腦剛放的牌如果在畫面外, 捲到看得到的地方
-    var popped = tableEl.querySelector('.tile.pop');
-    if (popped && popped.scrollIntoView) popped.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   function renderRack() {
@@ -660,6 +657,24 @@
     statusEl.className = st[1];
   }
 
+  /* 牌的大小: 桌面不捲動, 所以從最大的尺寸往下找, 用第一個讓桌面放得下所有牌的尺寸.
+     手牌用同一個尺寸, 牌縮小時手牌區跟著變矮, 桌面也就變高.
+     每 TILE_STEP 才換一級, 免得每放一張牌大小就跟著抖一下 */
+  var TILE_MAX = 40, TILE_MIN = 18, TILE_STEP = 2;
+  function fitTiles() {
+    // 手機上最大的尺寸: 一排剛好放得下兩組四張的牌
+    var max = Math.min(TILE_MAX, (mainEl.clientWidth - 90) / 8);
+    for (var w = max; ; w = Math.floor((w - 0.01) / TILE_STEP) * TILE_STEP) {
+      if (w < TILE_MIN) w = TILE_MIN;
+      mainEl.style.setProperty('--tw', w + 'px');
+      if (tableEl.scrollHeight <= tableEl.clientHeight) return;
+      if (w === TILE_MIN) break;
+    }
+    // 到最小還放不下 (手機橫放這類很矮的畫面): 桌面只好捲動, 這時把剛放的牌捲到看得到的地方
+    var popped = tableEl.querySelector('.tile.pop');
+    if (popped && popped.scrollIntoView) popped.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
   function render() {
     document.body.classList.toggle('myturn', myTurn());
     document.body.classList.toggle('has-sel', myTurn() && selected().length > 0);
@@ -667,8 +682,10 @@
     renderTable();
     renderRack();
     renderControls();
+    fitTiles();
     fresh = {};
   }
+  window.addEventListener('resize', fitTiles);
 
   /* ---------- 事件 ---------- */
   function onBoardClick(onTable) {
