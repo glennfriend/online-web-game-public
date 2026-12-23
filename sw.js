@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSION = 'games-v106';
+var VERSION = 'games-v107';
 
 var FILES = [
   'index.html',
@@ -26,7 +26,9 @@ var FILES = [
   'app/walls/index.html',
   'app/walls/engine.js',
   'app/dice/index.html',
-  'app/match3/index.html'
+  'app/match3/index.html',
+  'app/tilerummy/index.html',
+  'app/tilerummy/engine.js'
 ];
 
 self.addEventListener('install', function (event) {
