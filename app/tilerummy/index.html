@@ -157,19 +157,12 @@
   .seg button:last-child { border-right: 0; }
   .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
   #rack {
-    /* 手牌和桌上的牌一樣大: 手機上一排 9 張 */
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); gap: 4px;
-    max-height: 158px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 1px 2px;
-  }
-  #rack .tile { width: auto; height: auto; aspect-ratio: 3 / 4; font-size: 24px; border-radius: 6px; }
-  #rack .tile .star { width: 24px; height: 24px; }
-  @media (min-width: 600px) {
-    #rack { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); max-height: 190px; }
-    #rack .tile { font-size: 29px; }
-    #rack .tile .star { width: 29px; height: 29px; }
+    /* 手牌和桌上的牌同一個尺寸 (--tw, --th), 最多顯示三排, 再多就捲動 */
+    display: grid; grid-template-columns: repeat(auto-fill, var(--tw)); gap: 4px; justify-content: space-between;
+    max-height: calc(var(--th) * 3 + 20px); overflow-y: auto; overscroll-behavior: contain; padding: 8px 1px 2px;
   }
   #rack .tile.new { background: #fff3c4; }
-  #rack .slot.back { grid-column: span 2; width: auto; height: auto; font-size: 13px; }
+  #rack .slot.back { grid-column: span 2; width: auto; font-size: 13px; }
 
   .actions { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 6px; flex: none; }
   .actions button {
