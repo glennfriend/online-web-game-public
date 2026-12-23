@@ -48,8 +48,8 @@
 
   /* 整頁固定一個畫面高: 上面是對手和桌面, 下面是自己的牌和按鈕. 只有桌面和手牌區自己捲動 */
   main {
-    /* 桌上牌的寬度: 手機上剛好一排放得下三組三張的牌 */
-    --tw: clamp(24px, calc((100vw - 112px) / 9), 36px);
+    /* 桌上牌的寬度: 大部分時間都在操作桌面, 所以牌盡量大. 手機上一排剛好放得下兩組四張的牌 */
+    --tw: clamp(26px, calc((100vw - 90px) / 8), 40px);
     --th: calc(var(--tw) * 1.32);
     width: 100%; max-width: 760px;
     height: 100vh; height: 100dvh;
@@ -128,7 +128,7 @@
   .set { display: flex; flex-wrap: wrap; gap: 1px; border-radius: 6px; }
   .set.bad { outline: 2px dashed var(--bad); outline-offset: 2px; }
   .slot {
-    flex: none; width: 20px; height: var(--th); padding: 0;
+    flex: none; width: 24px; height: var(--th); padding: 0;
     border: 1.5px dashed var(--border); border-radius: 5px; background: transparent;
     color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer;
   }
@@ -157,11 +157,17 @@
   .seg button:last-child { border-right: 0; }
   .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
   #rack {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px;
-    max-height: 178px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 1px 2px;
+    /* 手牌和桌上的牌一樣大: 手機上一排 9 張 */
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); gap: 4px;
+    max-height: 158px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 1px 2px;
   }
-  #rack .tile { width: auto; height: auto; aspect-ratio: 3 / 4; font-size: 26px; border-radius: 6px; }
-  #rack .tile .star { width: 26px; height: 26px; }
+  #rack .tile { width: auto; height: auto; aspect-ratio: 3 / 4; font-size: 24px; border-radius: 6px; }
+  #rack .tile .star { width: 24px; height: 24px; }
+  @media (min-width: 600px) {
+    #rack { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); max-height: 190px; }
+    #rack .tile { font-size: 29px; }
+    #rack .tile .star { width: 29px; height: 29px; }
+  }
   #rack .tile.new { background: #fff3c4; }
   #rack .slot.back { grid-column: span 2; width: auto; height: auto; font-size: 13px; }
 
