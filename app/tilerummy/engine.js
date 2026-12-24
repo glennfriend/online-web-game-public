@@ -1,5 +1,5 @@
 /*
- * 數字牌 Rummy 引擎: 牌組判定, 回合檢查, 電腦出牌.
+ * 數字牌 Rummy 引擎: 牌組判定, 回合檢查, 提示, 電腦出牌.
  * 純 JS, 無相依, 瀏覽器與 Node 皆可載入.
  *
  * 牌: 0..105 的整數. 0..103 是數字牌, 104 和 105 是萬用牌.
@@ -156,6 +156,153 @@
     if (touched) return { ok: false, reason: 'touched' };
     if (points < OPEN_POINTS) return { ok: false, reason: 'points', points: points };
     return { ok: true, placed: placed, points: points };
+  }
+
+  /* ---------- 提示: 完整的搜尋 ---------- */
+
+  /*
+   * 一種顏色同時最多有兩個順子在往上接, 因為每張牌只有兩份.
+   * 順子接到目前這個數字有幾張: 0 沒有順子, 1, 2, 3 代表三張以上 (已經成立).
+   * RUN_STATES: 兩個順子的長度, 由大到小的所有組合.
+   * RUN_NEXT[s][k]: 下一個數字有 k 張牌接上去之後變成哪個狀態; -1 代表不行, 有未滿三張的順子斷掉了.
+   * RUN_DONE[s]: 可以停在這裡, 沒有未滿三張的順子.
+   */
+  var RUN_STATES = [], RUN_NEXT = [], RUN_DONE = [];
+  (function () {
+    var a, b, index = {};
+    for (a = 0; a <= 3; a++) for (b = 0; b <= a; b++) { index[a + ',' + b] = RUN_STATES.length; RUN_STATES.push([a, b]); }
+    // 牌先給還沒滿三張的順子 (不接就斷了), 再給已經成立的順子 (接長一定不吃虧), 最後才開新的
+    function urgency(len) { return len === 1 || len === 2 ? 0 : len === 3 ? 1 : 2; }
+    RUN_STATES.forEach(function (lens) {
+      var order = lens.slice().sort(function (x, y) { return urgency(x) - urgency(y); });
+      var open = lens.filter(function (len) { return len === 1 || len === 2; }).length;
+      var row = [];
+      for (var k = 0; k <= 2; k++) {
+        if (k < open) { row.push(-1); continue; }
+        var after = order.map(function (len, i) { return i < k ? Math.min(len + 1, 3) : 0; });
+        row.push(index[Math.max(after[0], after[1]) + ',' + Math.min(after[0], after[1])]);
+      }
+      RUN_NEXT.push(row);
+      RUN_DONE.push(open === 0);
+    });
+  })();
+  var COLOR_PLACE = [1, 10, 100, 1000];   // 四種顏色的順子狀態合成一個數字時, 各佔哪一位
+
+  // 同一個數字, 各顏色交出來的牌 (合計 sum 張, 最多的那個顏色 most 張) 加上 jokers 張萬用牌, 分得成同數組嗎.
+  // 分成 m 組: 同色的牌要在不同組, 所以 m >= most; 每組 3 或 4 張, 所以 3m <= 總張數 <= 4m
+  function groupsOk(sum, most, jokers) {
+    var total = sum + jokers;
+    if (!total) return true;
+    if (!sum) return false;
+    for (var m = Math.max(most, 1); 3 * m <= total; m++) if (total <= 4 * m) return true;
+    return false;
+  }
+
+  /*
+   * 搜尋的狀態合成一個數字 (pack): 四種顏色的順子狀態, 萬用牌用了幾張 (0..2), free 用過了沒 (0..1),
+   * 以及目前這個數字交給同數組的牌: 最多的那個顏色幾張 (0..2), 合計幾張 (0..8).
+   * 一層 (layer) 記下走得到的狀態和各自的最高分. 狀態可能有好幾萬個, 所以用整塊的陣列存分數, -1 代表還沒走到.
+   * 搜尋只需要 "這一層" 和 "下一層" 兩塊, 第一次用到才配置, 之後重複使用; 每次用完都清回 -1.
+   */
+  var STATE_COUNT = 10000 * 3 * 2 * 3 * 9;
+  function pack(runs, usedJ, usedFree, most, sum) { return (((runs * 3 + usedJ) * 2 + usedFree) * 3 + most) * 9 + sum; }
+  function newLayer() { return { score: new Int16Array(STATE_COUNT).fill(-1), keys: [] }; }
+  function put(layer, key, score) {
+    var old = layer.score[key];
+    if (old < 0) layer.keys.push(key);
+    if (score > old) layer.score[key] = score;
+  }
+  function clear(layer) {
+    for (var i = 0; i < layer.keys.length; i++) layer.score[layer.keys[i]] = -1;
+    layer.keys.length = 0;
+  }
+  var layers = [];
+  function layerA() { return layers[0] || (layers[0] = newLayer()); }
+  function layerB() { return layers[1] || (layers[1] = newLayer()); }
+
+  /**
+   * 把牌排成牌組, 合計最多幾分 (算法和 analyze 的 points 一樣).
+   *   fixed: 全部都要用上的牌, free: 可用可不用的牌, needFree: free 至少要用一張.
+   * 回傳最高分; 怎麼排都排不出來回傳 -1.
+   *
+   * 這是完整的搜尋, 桌上的牌怎麼拆怎麼併都算進去, 沒有次數上限, 所以答案是確定的.
+   * 作法: 數字從 1 到 13, 每個數字依序處理四種顏色. 每張牌要嘛接在順子上, 要嘛進同數組, 要嘛不用.
+   * 只需要記住 "每種顏色的順子接到幾張", "萬用牌用了幾張", "free 用過了沒",
+   * 記住的內容一樣的排法只留分數最高的那個. 最糟的情況 (106 張牌全部在場) 大約走過幾百萬步.
+   */
+  function bestPoints(fixed, free, needFree) {
+    var must = [], may = [], mustJ = 0, mayJ = 0, i;
+    for (i = 0; i < 52; i++) { must.push(0); may.push(0); }
+    fixed.forEach(function (id) { if (isJoker(id)) mustJ++; else must[color(id) * 13 + num(id) - 1]++; });
+    free.forEach(function (id) { if (isJoker(id)) mayJ++; else may[color(id) * 13 + num(id) - 1]++; });
+    var jokers = mustJ + mayJ;
+
+    var from = layerA(), to = layerB(), swap, n, c, i2, key, score;
+    put(from, 0, 0);
+    for (n = 1; n <= 13; n++) {
+      for (c = 0; c < 4; c++) {
+        var lo = must[c * 13 + n - 1], hi = lo + may[c * 13 + n - 1], place = COLOR_PLACE[c];
+        for (i2 = 0; i2 < from.keys.length; i2++) {
+          key = from.keys[i2]; score = from.score[key];
+          var sum = key % 9, most = Math.floor(key / 9) % 3, usedFree = Math.floor(key / 27) % 2;
+          var usedJ = Math.floor(key / 54) % 3, runs = Math.floor(key / 162);
+          var state = Math.floor(runs / place) % 10;
+          // used: 這個顏色這個數字用幾張; toRun: 其中幾張接順子, 其他進同數組; j: 再補幾張萬用牌到順子
+          for (var used = lo; used <= hi; used++) {
+            for (var toRun = 0; toRun <= used; toRun++) {
+              for (var j = 0; toRun + j <= 2 && usedJ + j <= jokers; j++) {
+                var after = RUN_NEXT[state][toRun + j];
+                if (after < 0) continue;
+                var toGroup = used - toRun;
+                put(to, pack(runs + (after - state) * place, usedJ + j, usedFree || used > lo ? 1 : 0,
+                  Math.max(most, toGroup), sum + toGroup), score + n * (used + j));
+              }
+            }
+          }
+        }
+        clear(from); swap = from; from = to; to = swap;
+      }
+      // 這個數字的同數組在這裡結算, 萬用牌也可以補進來
+      for (i2 = 0; i2 < from.keys.length; i2++) {
+        key = from.keys[i2]; score = from.score[key];
+        var rest = Math.floor(key / 27), jUsed = Math.floor(key / 54) % 3;
+        for (var jg = 0; jUsed + jg <= jokers; jg++) {
+          if (groupsOk(key % 9, Math.floor(key / 9) % 3, jg)) put(to, (rest + jg * 2) * 27, score + n * jg);
+        }
+      }
+      clear(from); swap = from; from = to; to = swap;
+    }
+
+    var best = -1;
+    for (i2 = 0; i2 < from.keys.length; i2++) {
+      key = from.keys[i2];
+      var freeUsed = Math.floor(key / 27) % 2, jTotal = Math.floor(key / 54) % 3, runsEnd = Math.floor(key / 162);
+      var done = jTotal >= mustJ && (!needFree || freeUsed || jTotal > mustJ);
+      for (c = 0; c < 4 && done; c++) done = RUN_DONE[Math.floor(runsEnd / COLOR_PLACE[c]) % 10];
+      if (done && from.score[key] > best) best = from.score[key];
+    }
+    clear(from);
+    return best;
+  }
+
+  /**
+   * 提示: 手上還有沒有牌可以出. 只回答有沒有, 不說是哪幾張.
+   *   t: { before (回合開始時的桌面), table (現在的桌面), hand (現在的手牌), melded (破冰了沒) }
+   * 回傳:
+   *   'yes'    有. 桌上現在的牌全部留著, 再從手上至少出一張, 排得出合規則的桌面
+   *   'no'     沒有. 手上剩下的牌一張都出不了; 還沒破冰的話, 是湊不到破冰的分數
+   *   'stuck'  桌上現在的牌 (包括這回合放上去的) 怎麼排都不合規則, 要先收回
+   */
+  function hint(t) {
+    var old = {}, fixed = [], need = t.melded ? 0 : OPEN_POINTS;
+    t.before.forEach(function (set) { set.forEach(function (id) { old[id] = true; }); });
+    // 破冰之後桌上所有牌都能重排; 破冰之前桌上原有的牌不能動, 只看這回合自己放上去的牌
+    t.table.forEach(function (set) {
+      set.forEach(function (id) { if (t.melded || !old[id]) fixed.push(id); });
+    });
+    if (bestPoints(fixed, t.hand, true) >= need) return 'yes';
+    if (!fixed.length || bestPoints(fixed, [], false) >= need) return 'no';
+    return 'stuck';
   }
 
   /* ---------- 電腦出牌 ---------- */
@@ -405,6 +552,7 @@
     analyze: analyze, arrange: arrange, setKey: setKey,
     sortByColor: sortByColor, sortByNumber: sortByNumber, handPoints: handPoints,
     validateTurn: validateTurn,
+    bestPoints: bestPoints, hint: hint,
     PERSONAS: PERSONAS, findMelds: findMelds, botMove: botMove
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

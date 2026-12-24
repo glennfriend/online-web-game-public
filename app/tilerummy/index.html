@@ -162,7 +162,7 @@
   #rack .tile.new { background: #fff3c4; }
   #rack .slot.back { grid-column: span 2; width: auto; font-size: 13px; }
 
-  .actions { display: grid; grid-template-columns: 36px 1fr 1fr 1.6fr; gap: 6px; flex: none; }
+  .actions { display: grid; grid-template-columns: 36px 1fr 1fr 1fr 2fr; gap: 6px; flex: none; }
   .actions button {
     border: 1px solid var(--border); background: var(--panel); border-radius: 10px;
     min-height: 36px; font-size: 14px; cursor: pointer;
@@ -249,6 +249,7 @@
       </svg>
     </button>
     <button id="btnUndo">復原</button>
+    <button id="btnHint">提示</button>
     <button id="btnDraw">抽牌</button>
     <button id="btnDone" class="primary">完成</button>
   </div>
@@ -287,6 +288,7 @@
       <li>紅色虛線框: 這一組還不成立</li>
       <li>復原: 回到這回合剛開始的樣子. 桌面沒動過才能抽牌</li>
       <li>完成不能按的時候, 按鈕上會寫原因</li>
+      <li>提示: 告訴你手上還有沒有牌可以出, 只回答有或沒有, 不會說是哪幾張. 要重排桌面才出得了的牌也算在內. 還沒破冰的時候, 回答的是湊不湊得到 30 分</li>
       <li>復原左邊的方框按鈕: 切換大桌面. 大桌面只留一排按鈕和手牌, 其他空間都給桌面. 再按一次回到原本的畫面</li>
       <li>最上面的 "上回合 00:42": 你上一個回合花了多久. 輪到你時開始算, 回合結束才顯示</li>
       <li>手牌右下角的 "顏色 / 數字": 切換手牌的排序</li>
@@ -334,7 +336,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var oppsEl = $('opps'), tableEl = $('table'), toastEl = $('toast');
   var rackEl = $('rack'), mainEl = document.querySelector('main');
-  var btnUndo = $('btnUndo'), btnDraw = $('btnDraw'), btnDone = $('btnDone'), btnBig = $('btnBig');
+  var btnUndo = $('btnUndo'), btnHint = $('btnHint'), btnDraw = $('btnDraw'), btnDone = $('btnDone'), btnBig = $('btnBig');
 
   var pool = [], hands = [[], [], [], []], melded = [], table = [];
   var turn = -1, over = true, passes = 0;
@@ -621,6 +623,16 @@
     render();
   }
 
+  // 提示: 只說手上還有沒有牌可以出, 不說是哪幾張
+  function hint() {
+    if (!myTurn()) return;
+    var answer = E.hint({ before: start.table, table: table, hand: hands[0], melded: melded[0] });
+    if (answer === 'yes') tell('提示: 有, 手上還有牌可以出');
+    else if (answer === 'stuck') tell('提示: 桌上現在的牌怎麼排都不成立, 先收回或按復原');
+    else if (!melded[0] && !modified()) tell('提示: 沒有, 手上的牌湊不到 ' + E.OPEN_POINTS + ' 分, 還不能破冰');
+    else tell('提示: 沒有, 手上剩下的牌都出不了');
+  }
+
   function done() {
     if (!myTurn() || !checkTurn().ok) return;
     melded[0] = true; passes = 0; drawn = -1;
@@ -706,6 +718,7 @@
     var check = mine ? checkTurn() : null;
     var why = mine && modified() && !check.ok;
     btnUndo.disabled = !mine || !modified();
+    btnHint.disabled = !mine;
     btnDraw.disabled = !mine || modified();
     btnDraw.textContent = pool.length ? '抽牌' : '跳過';
     btnDone.disabled = !(check && check.ok);
@@ -797,6 +810,7 @@
   });
   btnBig.addEventListener('click', toggleBig);
   btnUndo.addEventListener('click', undo);
+  btnHint.addEventListener('click', hint);
   btnDraw.addEventListener('click', draw);
   btnDone.addEventListener('click', done);
 
