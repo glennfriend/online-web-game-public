@@ -632,7 +632,7 @@
     var answer = E.hint({ before: start.table, table: table, hand: hands[0], melded: melded[0] });
     if (answer === 'yes') tell('提示: 有, 手上還有牌可以出');
     else if (answer === 'stuck') tell('提示: 桌上現在的牌怎麼排都不成立, 先收回或按復原');
-    else if (!melded[0] && !modified()) tell('提示: 沒有, 手上的牌湊不到 ' + E.OPEN_POINTS + ' 分, 還不能破冰');
+    else if (!melded[0] && !modified()) tell('提示: 不到 ' + E.OPEN_POINTS + ' 分的手牌無法破冰');
     else tell('提示: 沒有, 手上剩下的牌都出不了');
   }
 
