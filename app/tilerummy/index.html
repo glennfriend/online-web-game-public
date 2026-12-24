@@ -47,6 +47,8 @@
     justify-content: center;
   }
   button { font: inherit; color: inherit; touch-action: manipulation; }
+  /* 長按牌或按鈕不要跳出選字 */
+  main { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
   /* 整頁固定一個畫面高, 由上到下: 對手, 自己的牌, 按鈕, 桌面. 桌面在最下面最好點, 沒有任何區塊需要捲動.
      大桌面 (body.big) 只留按鈕和手牌, 其他空間都給桌面, 見下面 "大桌面" 那一段 */
@@ -214,6 +216,17 @@
     font-size: 14px; line-height: 1.7;
   }
   .sheet h2 { margin: 0 0 6px; font-size: 18px; }
+  /* 說明很長: 標題和關閉鈕固定在最上面, 捲到哪裡都關得掉 */
+  .sheet .bar {
+    position: sticky; top: -16px; z-index: 1; margin: -16px -16px 8px; padding: 12px 16px 8px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .sheet .bar h2 { margin: 0; }
+  .sheet .bar button {
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg);
+    font-size: 20px; line-height: 1; cursor: pointer;
+  }
   .sheet h3 { margin: 12px 0 2px; font-size: 14px; }
   .sheet ul { margin: 0; padding-left: 20px; color: var(--muted); }
   .sheet p { margin: 0 0 8px; color: var(--muted); }
@@ -272,7 +285,7 @@
 
 <div class="overlay" id="help" hidden>
   <div class="sheet">
-    <h2>玩法</h2>
+    <div class="bar"><h2>玩法</h2><button id="btnHelpX" aria-label="關閉">✕</button></div>
     <p>你和三個電腦對手輪流出牌, 最先把手上的牌出完的人贏</p>
     <h3>牌</h3>
     <ul>
@@ -348,6 +361,7 @@
     <table id="resultTable"></table>
     <p id="resultTotal"></p>
     <button class="close" id="btnAgain">再來一局</button>
+    <button class="close plain" id="btnResultClose">看桌面</button>
   </div>
 </div>
 
@@ -468,6 +482,28 @@
     return two(Math.floor(sec / 60)) + ':' + two(sec % 60);
   }
 
+  /* ---------- 視窗 (玩法, 新局, 結算) ----------
+     開視窗時在瀏覽紀錄多放一筆, 手機的返回鍵就會關掉視窗, 而不是離開遊戲 */
+  var SHEETS = ['help', 'mode', 'result'];
+  function openSheet(id) {
+    if (!$(id).hidden) return;
+    $(id).hidden = false;
+    try { history.pushState({ sheet: id }, ''); } catch (e) { /* 不能用就算了, 按鈕還是關得掉 */ }
+  }
+  function closeSheet(id) {
+    if ($(id).hidden) return;
+    $(id).hidden = true;
+    if (history.state && history.state.sheet === id) history.back();
+  }
+  window.addEventListener('popstate', function () {
+    SHEETS.forEach(function (id) { $(id).hidden = true; });
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') SHEETS.forEach(closeSheet);
+  });
+  // 重新整理之後視窗是關的, 但紀錄裡那一筆還在: 拿掉, 免得返回鍵要多按一次
+  if (history.state && history.state.sheet) history.back();
+
   /* ---------- 流程 ---------- */
   function newGame() {
     gen++;
@@ -480,7 +516,7 @@
     passes = 0; drawn = -1; over = false; start = null; lastMs = null;
     cast = drawCast();
     sortHand();
-    $('result').hidden = true;
+    closeSheet('result');
     turn = Math.floor(Math.random() * 4);
     startTurn();
   }
@@ -565,7 +601,7 @@
     }
     $('resultTable').innerHTML = rows;
     $('resultTotal').textContent = '你的累計: ' + signed(total) + ' 分 (' + rounds + ' 局). 下一局會換一批對手';
-    $('result').hidden = false;
+    openSheet('result');
   }
   function signed(n) { return n > 0 ? '+' + n : String(n); }
 
@@ -588,7 +624,7 @@
   function tapTile(id, onTable) {
     if (over) return;
     if (onTable) {
-      if (turn !== 0) return;
+      if (turn !== 0) { tell('還沒輪到你. 手上的牌可以先選好'); return; }
       if (!melded[0] && !start.inHand[id]) { tell('破冰之前不能動桌上原有的牌'); return; }
     }
     if (sel[id]) delete sel[id]; else sel[id] = true;
@@ -623,7 +659,8 @@
   }
 
   function tapSlot(which) {
-    if (!myTurn()) return;
+    if (over) return;
+    if (!myTurn()) { tell('還沒輪到你'); return; }
     var ids = selected();
     if (which === 'rack') { takeBack(ids); return; }
     if (which === 'new') {
@@ -693,6 +730,7 @@
 
   // 結束回合的那一顆按鈕: 放了牌就是完成, 沒放就是抽牌
   function endTurn() {
+    if (over) { newGame(); return; }
     if (modified()) done(); else draw();
   }
 
@@ -762,9 +800,10 @@
     var check = changed ? checkTurn() : null, why = changed && !check.ok;
     btnUndo.disabled = !changed;
     btnHint.disabled = !mine;
-    btnTurn.disabled = !mine || why;
-    btnTurn.textContent = why ? whyNot(check) : changed ? '完成' : pool.length ? '抽牌' : '跳過';
-    btnTurn.className = why ? 'why' : changed ? 'done' : 'draw';
+    // 這一局結束了 (關掉結算看桌面的時候): 按鈕變成再來一局
+    btnTurn.disabled = !over && (!mine || why);
+    btnTurn.textContent = over ? '再來一局' : why ? whyNot(check) : changed ? '完成' : pool.length ? '抽牌' : '跳過';
+    btnTurn.className = over ? 'done' : why ? 'why' : changed ? 'done' : 'draw';
     $('modeName').textContent = twist ? '變臉版' : 'Rummy';
     $('lastTurn').innerHTML = lastMs === null ? '' : '上回合 <b>' + mmss(lastMs) + '</b>';
   }
@@ -855,9 +894,11 @@
   btnHint.addEventListener('click', hint);
   btnTurn.addEventListener('click', endTurn);
 
-  $('btnHelp').addEventListener('click', function () { $('help').hidden = false; });
-  $('btnHelpClose').addEventListener('click', function () { $('help').hidden = true; });
-  $('help').addEventListener('click', function (ev) { if (ev.target === this) this.hidden = true; });
+  $('btnHelp').addEventListener('click', function () { openSheet('help'); document.querySelector('#help .sheet').scrollTop = 0; });
+  $('btnHelpClose').addEventListener('click', function () { closeSheet('help'); });
+  $('btnHelpX').addEventListener('click', function () { closeSheet('help'); });
+  $('help').addEventListener('click', function (ev) { if (ev.target === this) closeSheet('help'); });
+  $('btnResultClose').addEventListener('click', function () { closeSheet('result'); });
   $('btnAgain').addEventListener('click', newGame);
   // 新局: 先選標準版或變臉版
   $('btnNew').addEventListener('click', function () {
@@ -865,16 +906,16 @@
     Array.prototype.forEach.call(document.querySelectorAll('#mode .pick'), function (b) {
       b.classList.toggle('on', (b.dataset.twist === '1') === twist);
     });
-    $('mode').hidden = false;
+    openSheet('mode');
   });
   $('mode').addEventListener('click', function (ev) {
     var pick = ev.target.closest('.pick');
     if (pick) {
       twist = pick.dataset.twist === '1';
       total = 0; rounds = 0;
-      this.hidden = true;
+      closeSheet('mode');
       newGame();
-    } else if (ev.target === this || ev.target.id === 'btnModeCancel') this.hidden = true;
+    } else if (ev.target === this || ev.target.id === 'btnModeCancel') closeSheet('mode');
   });
 
   $('personaList').innerHTML = E.PERSONAS.map(function (ps) {
