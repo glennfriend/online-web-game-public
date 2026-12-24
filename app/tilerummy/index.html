@@ -113,6 +113,8 @@
     display: block; width: calc(var(--tw) * 0.72); height: calc(var(--tw) * 0.72); background: currentColor;
     clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
   }
+  /* 變臉版的特殊百搭: 用一個字代表 (雙, 變, 鏡) */
+  .tile .glyph { font-size: calc(var(--tw) * 0.6); letter-spacing: 0; }
   .tile.sel {
     transform: translateY(-5px); z-index: 1;
     box-shadow: 0 0 0 2px var(--accent), 0 5px 7px rgba(0, 0, 0, 0.28);
@@ -224,6 +226,13 @@
   .sheet #personaList { margin-top: 6px; }
   .sheet #personaList strong { color: var(--ink); }
   .sheet #resultTotal { margin: 10px 0 0; }
+  .sheet .pick {
+    display: block; width: 100%; margin-top: 10px; padding: 10px 12px; border-radius: 10px; cursor: pointer; text-align: left;
+    border: 1px solid var(--border); background: var(--bg); font-size: 15px; line-height: 1.5;
+  }
+  .sheet .pick small { display: block; color: var(--muted); font-size: 12px; }
+  .sheet .pick.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .sheet .close.plain { background: transparent; color: var(--ink); border-color: var(--border); font-weight: 400; }
   .sheet .close {
     display: block; width: 100%; margin-top: 14px; min-height: 48px; border-radius: 10px; cursor: pointer;
     border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: 16px; font-weight: 600;
@@ -233,7 +242,7 @@
 <body>
 <main>
   <header>
-    <h1>數字牌<small>Rummy</small></h1>
+    <h1>數字牌<small id="modeName">Rummy</small></h1>
     <span id="lastTurn"></span>
     <div class="tools">
       <button id="btnHelp">玩法</button>
@@ -268,13 +277,22 @@
     <h3>牌</h3>
     <ul>
       <li>數字 1 到 13, 四種顏色, 每張都有兩份. 另外有 2 張萬用牌 (星星)</li>
+      <li>按 "新局" 可以選標準版或變臉版. 變臉版多 6 張特殊百搭: 雙倍牌, 變色牌, 鏡子牌各 2 張</li>
       <li>每人一開始 14 張</li>
     </ul>
     <h3>牌組</h3>
     <ul>
       <li>順子: 同一種顏色, 數字連續, 3 張以上. 13 後面不能接 1</li>
       <li>同數組: 同一個數字, 顏色都不同, 3 張或 4 張</li>
-      <li>萬用牌可以當任何一張牌</li>
+      <li>萬用牌可以當任何一張牌, 放在順子的中間或兩頭都可以</li>
+    </ul>
+    <h3>變臉版的特殊百搭</h3>
+    <ul>
+      <li>雙 (雙倍牌): 一張當兩張. 順子裡當連續兩個數字, 例如 3 4 雙 就是 3 4 5 6; 同數組裡當兩種顏色, 例如 紅7 藍7 雙 就是四張 7</li>
+      <li>變 (變色牌): 只能放在順子裡, 佔一個數字, 它後面的牌要換成另一種顏色. 例如 紅3 紅4 變 藍6 藍7. 放在順子的最後面也可以</li>
+      <li>鏡 (鏡子牌): 放在正中間, 兩邊的牌要一模一樣而且對稱, 兩邊各至少 2 張. 例如 3 4 鏡 4 3, 或 紅5 藍5 鏡 藍5 紅5. 鏡子牌本身是 0 分, 不能和變色牌放在同一組</li>
+      <li>每一組至少要有 3 張實際的牌, 所以一張數字牌加一張雙倍牌不算一組</li>
+      <li>特殊百搭之間可以搭配, 也可以配萬用牌. 留在手上和萬用牌一樣算 30 分</li>
     </ul>
     <h3>你的回合</h3>
     <ul>
@@ -291,7 +309,7 @@
       <li>紅色虛線框: 這一組還不成立</li>
       <li>復原: 回到這回合剛開始的樣子. 放了牌又想改成抽牌, 先按復原, 按鈕就會變回 "抽牌"</li>
       <li>放了牌但還不能完成的時候, 按鈕變成紅框, 上面會寫原因</li>
-      <li>提示: 告訴你手上還有沒有牌可以出, 只回答有或沒有, 不會說是哪幾張. 要重排桌面才出得了的牌也算在內. 還沒破冰的時候, 回答的是湊不湊得到 30 分</li>
+      <li>提示: 告訴你手上還有沒有牌可以出, 只回答有或沒有, 不會說是哪幾張. 要重排桌面才出得了的牌也算在內. 還沒破冰的時候, 回答的是湊不湊得到 30 分. 變臉版桌上的特殊百搭很多時, 排法多到試不完, 這時提示會說 "找不到", 意思是不保證沒有</li>
       <li>復原左邊的方框按鈕: 切換大桌面. 大桌面只留一排按鈕和手牌, 其他空間都給桌面. 再按一次回到原本的畫面</li>
       <li>最上面的 "上回合 00:42": 你上一個回合花了多久. 輪到你時開始算, 回合結束才顯示</li>
       <li>手牌右下角的 "顏色 / 數字": 切換手牌的排序</li>
@@ -310,6 +328,16 @@
       <li>牌堆抽完之後, 如果連續一輪大家都出不了牌, 手上分數最少的人贏</li>
     </ul>
     <button class="close" id="btnHelpClose">關閉</button>
+  </div>
+</div>
+
+<div class="overlay" id="mode" hidden>
+  <div class="sheet">
+    <h2>新局</h2>
+    <p id="modeNote"></p>
+    <button class="pick" data-twist="0">標準版<small>106 張牌, 2 張萬用牌</small></button>
+    <button class="pick" data-twist="1">變臉版<small>112 張牌, 多了雙倍牌, 變色牌, 鏡子牌各 2 張</small></button>
+    <button class="close plain" id="btnModeCancel">取消</button>
   </div>
 </div>
 
@@ -333,6 +361,8 @@
   var COLOR_NAMES = ['紅', '藍', '綠', '橘'];
   var BOT_DELAY = 650;                 // 電腦出手前停一下, 讓人看得出輪到誰
   var SAVE_KEY = 'tilerummy.save';
+  var TWIST_KEY = 'tilerummy.twist';   // 上次玩的是不是變臉版, 沒有存檔時用這個開局
+  var KIND_NAMES = ['', '萬用牌', '雙倍牌', '變色牌', '鏡子牌'], KIND_GLYPHS = ['', '', '雙', '變', '鏡'];
   var BIG_KEY = 'tilerummy.big';       // 是否用大桌面. 這是畫面偏好, 和牌局分開存, 換局也留著
   var SAVE_VERSION = 2;
 
@@ -354,6 +384,8 @@
   var total = 0, rounds = 0;           // 你的累計分數和打了幾局
   var lastMs = null;                   // 你上一回合花了多久 (毫秒), null = 這一局還沒有
   var gen = 0;                         // 每次開新局就 +1, 讓舊的計時器失效
+  var twist = false;                   // 這一局是不是變臉版 (多 6 張特殊百搭)
+  try { twist = localStorage.getItem(TWIST_KEY) === '1'; } catch (e) { /* 讀不到就用標準版 */ }
 
   function later(fn, ms) {
     var g = gen;
@@ -393,7 +425,7 @@
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         v: SAVE_VERSION, pool: pool, hands: hands, melded: melded, table: table, passes: passes,
         notes: notes, marks: marks, drawn: drawn, sortMode: sortMode, cast: cast, total: total, rounds: rounds,
-        lastMs: lastMs
+        lastMs: lastMs, twist: twist
       }));
     } catch (e) { /* 存不了就不存, 不影響這一局 */ }
   }
@@ -409,7 +441,8 @@
     [d.pool].concat(d.hands, d.table).forEach(function (list) {
       list.forEach(function (id) { if (!seen[id]) { seen[id] = true; count++; } });
     });
-    if (count !== E.TILE_COUNT) return false;
+    if (count !== (d.twist ? E.TWIST_TILE_COUNT : E.TILE_COUNT)) return false;
+    twist = !!d.twist;
     pool = d.pool; hands = d.hands; melded = d.melded; table = d.table; passes = d.passes || 0;
     notes = d.notes; marks = d.marks || {}; drawn = d.drawn; sortMode = d.sortMode || 'color';
     cast = d.cast; total = d.total || 0; rounds = d.rounds || 0;
@@ -438,7 +471,8 @@
   /* ---------- 流程 ---------- */
   function newGame() {
     gen++;
-    var deck = E.shuffledDeck(Math.random);
+    var deck = E.shuffledDeck(Math.random, twist);
+    try { localStorage.setItem(TWIST_KEY, twist ? '1' : '0'); } catch (e) { /* 存不了就下次再問 */ }
     hands = [[], [], [], []];
     for (var r = 0; r < E.HAND_SIZE; r++) for (var p = 0; p < 4; p++) hands[p].push(deck.pop());
     pool = deck; table = []; melded = [false, false, false, false];
@@ -632,6 +666,7 @@
     var answer = E.hint({ before: start.table, table: table, hand: hands[0], melded: melded[0] });
     if (answer === 'yes') tell('提示: 有, 手上還有牌可以出');
     else if (answer === 'stuck') tell('提示: 桌上現在的牌怎麼排都不成立, 先收回或按復原');
+    else if (answer === 'maybe') tell('提示: 找不到. 特殊百搭的排法太多試不完, 不保證沒有');
     else if (!melded[0] && !modified()) tell('提示: 不到 ' + E.OPEN_POINTS + ' 分的手牌無法破冰');
     else tell('提示: 沒有, 手上剩下的牌都出不了');
   }
@@ -663,11 +698,11 @@
 
   /* ---------- 畫面 ---------- */
   function tileHTML(id, cls, tag) {
-    var joker = E.isJoker(id);
-    var label = joker ? '萬用牌' : COLOR_NAMES[E.color(id)] + ' ' + E.num(id);
+    var joker = E.isJoker(id), kind = E.kind(id);
+    var label = joker ? KIND_NAMES[kind] : COLOR_NAMES[E.color(id)] + ' ' + E.num(id);
     return '<button class="tile ' + (joker ? 'joker' : 'c' + E.color(id)) + (sel[id] ? ' sel' : '') + (cls || '') +
       '" data-t="' + id + '" aria-label="' + label + '" aria-pressed="' + (sel[id] ? 'true' : 'false') + '">' +
-      (joker ? '<b class="star"></b>' : '<b>' + E.num(id) + '</b>') +
+      (kind === 1 ? '<b class="star"></b>' : joker ? '<b class="glyph">' + KIND_GLYPHS[kind] + '</b>' : '<b>' + E.num(id) + '</b>') +
       (tag ? '<u class="tag p' + tag + '">' + TAGS[tag] + '</u>' : '') + '</button>';
   }
 
@@ -730,6 +765,7 @@
     btnTurn.disabled = !mine || why;
     btnTurn.textContent = why ? whyNot(check) : changed ? '完成' : pool.length ? '抽牌' : '跳過';
     btnTurn.className = why ? 'why' : changed ? 'done' : 'draw';
+    $('modeName').textContent = twist ? '變臉版' : 'Rummy';
     $('lastTurn').innerHTML = lastMs === null ? '' : '上回合 <b>' + mmss(lastMs) + '</b>';
   }
 
@@ -823,10 +859,22 @@
   $('btnHelpClose').addEventListener('click', function () { $('help').hidden = true; });
   $('help').addEventListener('click', function (ev) { if (ev.target === this) this.hidden = true; });
   $('btnAgain').addEventListener('click', newGame);
+  // 新局: 先選標準版或變臉版
   $('btnNew').addEventListener('click', function () {
-    if (!over && !window.confirm('放棄這一局, 重新發牌?')) return;
-    total = 0; rounds = 0;
-    newGame();
+    $('modeNote').textContent = over ? '選一種玩法' : '會放棄這一局, 重新發牌. 選一種玩法';
+    Array.prototype.forEach.call(document.querySelectorAll('#mode .pick'), function (b) {
+      b.classList.toggle('on', (b.dataset.twist === '1') === twist);
+    });
+    $('mode').hidden = false;
+  });
+  $('mode').addEventListener('click', function (ev) {
+    var pick = ev.target.closest('.pick');
+    if (pick) {
+      twist = pick.dataset.twist === '1';
+      total = 0; rounds = 0;
+      this.hidden = true;
+      newGame();
+    } else if (ev.target === this || ev.target.id === 'btnModeCancel') this.hidden = true;
   });
 
   $('personaList').innerHTML = E.PERSONAS.map(function (ps) {

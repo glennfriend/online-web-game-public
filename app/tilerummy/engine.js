@@ -2,7 +2,8 @@
  * 數字牌 Rummy 引擎: 牌組判定, 回合檢查, 提示, 電腦出牌.
  * 純 JS, 無相依, 瀏覽器與 Node 皆可載入.
  *
- * 牌: 0..105 的整數. 0..103 是數字牌, 104 和 105 是萬用牌.
+ * 牌: 0..111 的整數. 0..103 是數字牌, 104 和 105 是萬用牌.
+ *   變臉版多 6 張特殊百搭: 106, 107 雙倍牌, 108, 109 變色牌, 110, 111 鏡子牌. 標準版不會出現這些牌.
  *   數字 = id % 13 + 1 (1..13), 顏色 = floor(id / 13) % 4 (0..3), 每張數字牌有兩份.
  * 牌組 (set): 一個 id 陣列. 順序不重要, 怎麼排由 analyze 決定.
  * 桌面 (table): 牌組的陣列.
@@ -11,20 +12,24 @@
   'use strict';
 
   var TILE_COUNT = 106;
+  var TWIST_TILE_COUNT = 112;   // 變臉版: 多 6 張特殊百搭
   var HAND_SIZE = 14;
   var OPEN_POINTS = 30;      // 第一次出牌 (破冰) 需要的分數
   var JOKER_PENALTY = 30;    // 萬用牌留在手上算幾分
   var SEARCH_BUDGET = 20000; // 電腦找牌組時最多試幾個節點, 避免手牌很多時卡住
 
-  function isJoker(id) { return id >= 104; }
+  function isJoker(id) { return id >= 104; }          // 萬用牌和特殊百搭都算
+  function isSpecial(id) { return id >= 106; }        // 只有變臉版的特殊百搭
+  // 0 數字牌, 1 萬用牌, 2 雙倍牌, 3 變色牌, 4 鏡子牌
+  function kind(id) { return id < 104 ? 0 : ((id - 104) >> 1) + 1; }
   function num(id) { return id % 13 + 1; }
   function color(id) { return Math.floor(id / 13) % 4; }
   function copy(set) { return set.slice(); }
   function byId(a, b) { return a - b; }
 
-  function shuffledDeck(rng) {
-    var deck = [], i;
-    for (i = 0; i < TILE_COUNT; i++) deck.push(i);
+  function shuffledDeck(rng, twist) {
+    var deck = [], i, count = twist ? TWIST_TILE_COUNT : TILE_COUNT;
+    for (i = 0; i < count; i++) deck.push(i);
     for (i = deck.length - 1; i > 0; i--) {
       var j = Math.floor(rng() * (i + 1));
       var t = deck[i]; deck[i] = deck[j]; deck[j] = t;
@@ -34,52 +39,181 @@
 
   /* ---------- 牌組判定 ---------- */
 
-  // 同數組: 同數字, 顏色都不同, 3 或 4 張
-  function asGroup(real, jokers) {
-    var size = real.length + jokers.length;
-    if (size > 4) return null;
-    var n = num(real[0]), seen = 0;
+  /*
+   * 牌組的規則 (特殊百搭只有變臉版才有):
+   *   一組至少 3 張實際的牌.
+   *   萬用牌: 當任何一張牌.
+   *   雙倍牌: 一張當兩張. 順子裡是連續兩個數字, 同數組裡是兩種顏色.
+   *   變色牌: 只能在順子裡, 佔一個數字, 它後面的牌換成另一種顏色.
+   *   鏡子牌: 放在正中間, 兩邊各至少 2 張而且互相對稱 (2 3 鏡 3 2, 或 紅5 藍5 鏡 藍5 紅5). 本身 0 分.
+   *           一組只能有一張鏡子牌, 而且不能和變色牌同組.
+   */
+
+  // 同數組: 同數字, 顏色都不同, 合計 3 或 4 張 (雙倍牌算 2 張)
+  function asGroup(real, J, D) {
+    var size = real.length + J.length + 2 * D.length;
+    if (size < 3 || size > 4) return null;
+    var n = real.length ? num(real[0]) : 13, seen = 0;
     for (var i = 0; i < real.length; i++) {
       var bit = 1 << color(real[i]);
       if (num(real[i]) !== n || (seen & bit)) return null;
       seen |= bit;
     }
-    var order = real.slice().sort(function (a, b) { return color(a) - color(b); }).concat(jokers);
+    var order = real.slice().sort(function (a, b) { return color(a) - color(b); }).concat(J, D);
     return { type: 'group', order: order, points: n * size };
   }
 
-  // 順子: 同顏色連號, 3 張以上. 萬用牌先補中間的洞, 多的往大的那頭接, 接不下去才接到小的那頭
-  function asRun(real, jokers) {
-    var size = real.length + jokers.length;
-    if (size > 13) return null;
+  // 順子: 數字連續, 3 張以上. 百搭先補中間的洞, 多的往大的那頭接, 接不下去才接到小的那頭.
+  // 相鄰兩張數字牌顏色不同: 中間一定要有變色牌. 顏色相同: 中間不能只有一張變色牌
+  function asRun(real, J, C, D) {
+    var P = real.length + J.length + C.length + 2 * D.length, i;
+    if (P > 13) return null;
+    if (!real.length) return { type: 'run', order: C.concat(J, D), points: P * (27 - P) / 2 };
     var sorted = real.slice().sort(function (a, b) { return num(a) - num(b); });
-    var c = color(sorted[0]), i;
-    for (i = 0; i < sorted.length; i++) {
-      if (color(sorted[i]) !== c) return null;
-      if (i > 0 && num(sorted[i]) === num(sorted[i - 1])) return null;
+    var gaps = [];
+    for (i = 1; i < sorted.length; i++) {
+      var g = num(sorted[i]) - num(sorted[i - 1]) - 1;
+      if (g < 0) return null;
+      gaps.push({ g: g, same: color(sorted[i]) === color(sorted[i - 1]) });
     }
     var lo = num(sorted[0]), hi = num(sorted[sorted.length - 1]);
-    var gaps = hi - lo + 1 - sorted.length;
-    if (gaps > jokers.length) return null;
-    var extra = jokers.length - gaps;
-    var up = Math.min(extra, 13 - hi), down = extra - up;
-    if (lo - down < 1) return null;
-    var order = [], points = 0, ri = 0, ji = 0;
-    for (var v = lo - down; v <= hi + up; v++) {
-      if (ri < sorted.length && num(sorted[ri]) === v) order.push(sorted[ri++]);
-      else order.push(jokers[ji++]);
-      points += v;
+    var best = null, fills = [];
+
+    // 剩下的百搭接在兩頭: 盡量往大的那頭
+    function ends(j, c, d) {
+      for (var du = 0; du <= d; du++) for (var cu = 0; cu <= c; cu++) for (var ju = 0; ju <= j; ju++) {
+        var up = ju + cu + 2 * du, down = j + c + 2 * d - up;
+        if (up > 13 - hi || down > lo - 1) continue;
+        if (!best || down < best.down) best = { down: down, fills: fills.slice(), up: [ju, cu, du], rest: [j - ju, c - cu, d - du] };
+      }
     }
-    return { type: 'run', order: order, points: points };
+    function fill(k, j, c, d) {
+      if (k === gaps.length) { ends(j, c, d); return; }
+      var gap = gaps[k];
+      for (var dd = 0; dd <= d && 2 * dd <= gap.g; dd++) {
+        for (var cc = 0; cc <= c && cc + 2 * dd <= gap.g; cc++) {
+          var jj = gap.g - 2 * dd - cc;
+          if (jj > j || (gap.same ? cc === 1 : cc === 0)) continue;
+          fills.push([jj, cc, dd]);
+          fill(k + 1, j - jj, c - cc, d - dd);
+          fills.pop();
+        }
+      }
+    }
+    fill(0, J.length, C.length, D.length);
+    if (!best) return null;
+
+    var pj = J.slice(), pc = C.slice(), pd = D.slice(), order = [];
+    function take(f) {   // f = [萬用牌幾張, 變色牌幾張, 雙倍牌幾張]
+      var x;
+      for (x = 0; x < f[1]; x++) order.push(pc.pop());
+      for (x = 0; x < f[0]; x++) order.push(pj.pop());
+      for (x = 0; x < f[2]; x++) order.push(pd.pop());
+    }
+    take(best.rest);
+    for (i = 0; i < sorted.length; i++) {
+      order.push(sorted[i]);
+      if (i < gaps.length) take(best.fills[i]);
+    }
+    take(best.up);
+    var start = lo - best.down;
+    return { type: 'run', order: order, points: P * (2 * start + P - 1) / 2 };
+  }
+
+  // 一邊的空位最多放得下幾張雙倍牌 (連續兩個空位放一張). side: 每個位置的牌, -1 是空位
+  function doubleRoom(side) {
+    var room = 0, run = 0;
+    for (var i = 0; i <= side.length; i++) {
+      if (i < side.length && side[i] < 0) run++;
+      else { room += run >> 1; run = 0; }
+    }
+    return room;
+  }
+  // 把一邊的空位補上百搭: 雙倍牌先用, 剩下的用萬用牌
+  function fillSide(side, pj, pd) {
+    var out = [];
+    for (var i = 0; i < side.length; i++) {
+      if (side[i] >= 0) out.push(side[i]);
+      else if (pd.length && i + 1 < side.length && side[i + 1] < 0) { out.push(pd.pop()); i++; }
+      else out.push(pj.pop());
+    }
+    return out;
+  }
+
+  // 鏡子順子: 兩邊是同一段同色連號, 各至少 2 張
+  function asMirrorRun(real, J, D, m) {
+    var U = real.length + J.length + 2 * D.length, k = U >> 1, i, n;
+    if (U % 2 || k < 2 || k > 13) return null;
+    var at = [], lo = 14, hi = 0;
+    for (n = 0; n <= 13; n++) at.push([]);
+    for (i = 0; i < real.length; i++) {
+      n = num(real[i]);
+      if (color(real[i]) !== color(real[0]) || at[n].length === 2) return null;
+      at[n].push(real[i]);
+      if (n < lo) lo = n;
+      if (n > hi) hi = n;
+    }
+    var singles = [];
+    for (n = 1; n <= 13; n++) if (at[n].length === 1) singles.push(n);
+    var top = real.length ? Math.min(14 - k, lo) : 14 - k, bottom = real.length ? Math.max(1, hi - k + 1) : 14 - k;
+    var masks = D.length ? 1 << singles.length : 1;
+    for (var a = top; a >= bottom; a--) {
+      for (var mask = 0; mask < masks; mask++) {
+        var left = [], right = [];
+        for (n = a; n < a + k; n++) {
+          var onLeft = at[n].length === 2 || (at[n].length === 1 && !(mask & (1 << singles.indexOf(n))));
+          var onRight = at[n].length === 2 || (at[n].length === 1 && !onLeft);
+          left.push(onLeft ? at[n][0] : -1);
+          right.push(onRight ? at[n][at[n].length - 1] : -1);
+        }
+        if (doubleRoom(left) + doubleRoom(right) < D.length) continue;
+        var pj = J.slice(), pd = D.slice();
+        var order = fillSide(left, pj, pd).concat(m, fillSide(right, pj, pd).reverse());
+        return { type: 'mirror', order: order, points: k * (2 * a + k - 1) };
+      }
+    }
+    return null;
+  }
+
+  // 鏡子同數組: 兩邊是同一個數字的同一批顏色, 各 2 到 4 張
+  function asMirrorGroup(real, J, D, m) {
+    var U = real.length + J.length + 2 * D.length, k = U >> 1, i;
+    if (U % 2 || k < 2 || k > 4) return null;
+    var n = real.length ? num(real[0]) : 13, by = [[], [], [], []], both = [], singles = [];
+    for (i = 0; i < real.length; i++) {
+      if (num(real[i]) !== n || by[color(real[i])].length === 2) return null;
+      by[color(real[i])].push(real[i]);
+    }
+    for (i = 0; i < 4; i++) {
+      if (by[i].length === 2) both.push(by[i]);
+      else if (by[i].length === 1) singles.push(by[i][0]);
+    }
+    if (both.length + singles.length > k) return null;
+    for (var x = 0; x <= singles.length; x++) {
+      var L = both.length + x, R = both.length + singles.length - x;
+      for (var dl = 0; dl <= D.length; dl++) {
+        var jl = k - L - 2 * dl, dr = D.length - dl, jr = k - R - 2 * dr;
+        if (jl < 0 || jr < 0) continue;
+        var left = both.map(function (p) { return p[0]; }).concat(singles.slice(0, x), J.slice(0, jl), D.slice(0, dl));
+        var right = both.map(function (p) { return p[1]; }).concat(singles.slice(x), J.slice(jl), D.slice(dl));
+        return { type: 'mirror', order: left.concat(m, right.reverse()), points: 2 * k * n };
+      }
+    }
+    return null;
   }
 
   /** 這些牌能不能成為一組. 可以: { type, order (顯示順序), points }; 不行: null */
   function analyze(set) {
     if (set.length < 3) return null;
-    var real = [], jokers = [];
-    for (var i = 0; i < set.length; i++) (isJoker(set[i]) ? jokers : real).push(set[i]);
-    if (!real.length) return null;
-    var g = asGroup(real, jokers), r = asRun(real, jokers);
+    var real = [], J = [], D = [], C = [], M = [];
+    for (var i = 0; i < set.length; i++) [real, J, D, C, M][kind(set[i])].push(set[i]);
+    var g, r;
+    if (M.length) {
+      if (M.length > 1 || C.length) return null;
+      g = asMirrorGroup(real, J, D, M[0]); r = asMirrorRun(real, J, D, M[0]);
+    } else {
+      g = C.length ? null : asGroup(real, J, D); r = asRun(real, J, C, D);
+    }
     if (g && r) return g.points > r.points ? g : r;
     return g || r;
   }
@@ -230,7 +364,8 @@
    * 只需要記住 "每種顏色的順子接到幾張", "萬用牌用了幾張", "free 用過了沒",
    * 記住的內容一樣的排法只留分數最高的那個. 最糟的情況 (106 張牌全部在場) 大約走過幾百萬步.
    */
-  function bestPoints(fixed, free, needFree) {
+  function bestPoints(fixed, free, needFree, budget) {
+    if (fixed.some(isSpecial) || free.some(isSpecial)) return bestPointsTwist(fixed, free, needFree, budget);
     var must = [], may = [], mustJ = 0, mayJ = 0, i;
     for (i = 0; i < 52; i++) { must.push(0); may.push(0); }
     fixed.forEach(function (id) { if (isJoker(id)) mustJ++; else must[color(id) * 13 + num(id) - 1]++; });
@@ -285,6 +420,252 @@
     return best;
   }
 
+  /* ---------- 提示: 有特殊百搭時的完整搜尋 (變臉版) ---------- */
+
+  /*
+   * 和上面的 bestPoints 同一個想法 (數字從 1 到 13, 每個數字依序處理四種顏色), 但要記的東西比較多, 所以另外寫一份.
+   * 沒有特殊百搭的牌局不會走到這裡.
+   *
+   * 一種顏色 (slot) 裡正在往上接的東西:
+   *   順子, 最多 3 個. 種類 0..5: 已經有 1, 2, 3 張以上實際的牌; 加 3 代表 "下一個數字已經有牌了"
+   *     (雙倍牌的後半, 或剛用變色牌換過來), 輪到這個顏色時不用再補牌.
+   *   鏡子順子 (兩邊一起往上接), 最多 2 個. 種類 = (長度 - 1) * 3 + 有幾邊的下一個數字已經有牌了; 長度 1 或 2 (2 = 兩個數字以上).
+   * 合成一個數字: 順子每個種類幾個 (4 進位, 6 位) + 4096 * 鏡子順子每個種類幾個 (3 進位, 6 位).
+   */
+  var RUN_AT = [1, 4, 16, 64, 256, 1024], PAIR_AT = [4096, 12288, 36864, 110592, 331776, 995328];
+  function slotRuns(code) {
+    var out = [], c = code % 4096;
+    for (var i = 0; i < 6; i++, c >>= 2) for (var k = c & 3; k > 0; k--) out.push(i);
+    return out;
+  }
+  function slotPairs(code) {
+    var out = [], c = Math.floor(code / 4096);
+    for (var i = 0; i < 6; i++, c = Math.floor(c / 3)) for (var k = c % 3; k > 0; k--) out.push(i);
+    return out;
+  }
+  function slotRunCount(code) {
+    var n = 0;
+    for (var c = code % 4096; c; c >>= 2) n += c & 3;
+    return n;
+  }
+  // 結束時可以留著的: 只有已經成立而且沒有欠牌的順子 (種類 2) 和鏡子順子 (種類 3)
+  function slotDone(code) {
+    var runs = code % 4096, pairs = Math.floor(code / 4096);
+    return (runs & ~(3 << 4)) === 0 && pairs % 27 === 0 && pairs >= 0 && Math.floor(pairs / 81) === 0;
+  }
+
+  /*
+   * 輪到某個顏色的某個數字時, 這個顏色的 slot 可以怎麼變. 回傳 [新的 slot, 要補幾個位置, 其中幾個用雙倍牌, 新開幾個鏡子順子, ...].
+   * 補位置的不是雙倍牌就是一張牌 (數字牌或萬用牌). last: 現在是 13, 雙倍牌放不下.
+   */
+  var moveCache = {};
+  function slotMoves(code, last) {
+    var key = code * 2 + (last ? 1 : 0);
+    if (moveCache[key]) return moveCache[key];
+    var runs = slotRuns(code), pairs = slotPairs(code), seen = {}, out = [];
+
+    function emit(outRuns, outPairs, F, d, m) {
+      if (d > 2 || F - d > 4) return;
+      var c = 0, i;
+      for (i = 0; i < outRuns.length; i++) c += RUN_AT[outRuns[i]];
+      for (i = 0; i < outPairs.length; i++) c += PAIR_AT[outPairs[i]];
+      var k = c + ',' + F + ',' + d + ',' + m;
+      if (seen[k]) return;
+      seen[k] = true;
+      out.push(c, F, d, m);
+    }
+    // 新開的鏡子順子: 兩邊各補一個位置
+    function newPairs(outRuns, outPairs, F, d, m) {
+      emit(outRuns, outPairs, F, d, m);
+      if (outPairs.length >= 2) return;
+      for (var dd = last ? 0 : 2; dd >= 0; dd--) newPairs(outRuns, outPairs.concat(dd), F + 2, d + dd, m + 1);
+    }
+    // 新開的順子. 有成立的順子在這裡停下來的話就不開新的: 接在那個順子後面一定不吃虧
+    function newRuns(outRuns, outPairs, F, d, ended) {
+      newPairs(outRuns, outPairs, F, d, 0);
+      if (ended || outRuns.length >= 3) return;
+      newRuns(outRuns.concat(0), outPairs, F + 1, d, ended);
+      if (!last) newRuns(outRuns.concat(3), outPairs, F + 1, d + 1, ended);
+    }
+    function stepPairs(i, outRuns, outPairs, F, d, ended) {
+      if (i === pairs.length) { newRuns(outRuns, outPairs, F, d, ended); return; }
+      var len = Math.floor(pairs[i] / 3), owed = pairs[i] % 3, need = 2 - owed;
+      if (len === 1 && owed === 0) stepPairs(i + 1, outRuns, outPairs, F, d, ended);      // 兩邊一起停
+      for (var dd = 0; dd <= (last ? 0 : need); dd++) stepPairs(i + 1, outRuns, outPairs.concat(3 + dd), F + need, d + dd, ended);
+    }
+    function stepRuns(i, outRuns, F, d, ended) {
+      if (i === runs.length) { stepPairs(0, outRuns, [], F, d, ended); return; }
+      var t = runs[i];
+      if (t >= 3) { stepRuns(i + 1, outRuns.concat(t - 3), F, d, ended); return; }   // 這個數字已經有牌了
+      var next = Math.min(t + 1, 2);
+      stepRuns(i + 1, outRuns.concat(next), F + 1, d, ended);
+      if (!last) stepRuns(i + 1, outRuns.concat(next + 3), F + 1, d + 1, ended);
+      if (t === 2) stepRuns(i + 1, outRuns, F, d, true);
+    }
+    stepRuns(0, [], 0, 0, false);
+    return (moveCache[key] = out);
+  }
+
+  /*
+   * 同一個數字交給同數組的牌分不分得成組. counts: 四種顏色各交出幾張 (0..2), 再加 j 張萬用牌, d 張雙倍牌, m 張鏡子牌.
+   * 一般的同數組: 合計 3 或 4 張 (雙倍牌算 2 張), 實際的牌至少 3 張.
+   * 鏡子同數組: 兩邊是同一批顏色, 各 2 到 4 張.
+   */
+  var groupCache = {};
+  function groupsFit(counts, j, d, m) {
+    var key = counts.join('') + j + d + m;
+    if (key in groupCache) return groupCache[key];
+    var first = -1, c, ok = false;
+    for (c = 0; c < 4; c++) if (counts[c]) { first = c; break; }
+    if (first < 0 && !j && !d && !m) return (groupCache[key] = true);
+
+    function sub(mask, side) {   // 這一邊拿走 mask 裡的顏色各一張
+      var next = side.slice();
+      for (var x = 0; x < 4; x++) if (mask & (1 << x)) next[x]--;
+      return next;
+    }
+    function bits(mask) { var n = 0; for (; mask; mask >>= 1) n += mask & 1; return n; }
+    function has(mask, from) {
+      for (var x = 0; x < 4; x++) if ((mask & (1 << x)) && !from[x]) return false;
+      return true;
+    }
+    for (var L = 0; L < 16 && !ok; L++) {
+      // 有數字牌的時候, 這一組一定要包含第一個有牌的顏色, 免得同一種分法重複算
+      if (L && (first < 0 || !(L & (1 << first)))) continue;
+      if (!has(L, counts)) continue;
+      var afterL = sub(L, counts), r = bits(L), jj, dd;
+      // 一般的同數組
+      for (dd = 0; dd <= d && !ok; dd++) for (jj = 0; jj <= j && !ok; jj++) {
+        var size = r + jj + 2 * dd;
+        if (size >= 3 && size <= 4 && r + jj + dd >= 3) ok = groupsFit(afterL, j - jj, d - dd, m);
+      }
+      // 鏡子同數組: L 是左邊的數字牌, R 是右邊的
+      if (!m) continue;
+      for (var R = 0; R < 16 && !ok; R++) {
+        if (!has(R, afterL)) continue;
+        var afterR = sub(R, afterL), rr = bits(R), all = bits(L | R);
+        for (var k = Math.max(2, all); k <= 4 && !ok; k++) {
+          for (var dl = 0; dl <= d && !ok; dl++) for (var dr = 0; dl + dr <= d && !ok; dr++) {
+            var jl = k - r - 2 * dl, jr = k - rr - 2 * dr;
+            if (jl >= 0 && jr >= 0 && jl + jr <= j) ok = groupsFit(afterR, j - jl - jr, d - dl - dr, m - 1);
+          }
+        }
+      }
+    }
+    return (groupCache[key] = ok);
+  }
+  var POW3 = [1, 3, 9, 27];
+  function groupCounts(g) { return [g % 3, Math.floor(g / 3) % 3, Math.floor(g / 9) % 3, Math.floor(g / 27)]; }
+
+  // 一層: 走得到的狀態和各自的最高分. 狀態: s (四種顏色的 slot), u (四種百搭各用了幾張), f (free 用過了沒), g (這個數字交給同數組的牌)
+  function layerPut(layer, s0, s1, s2, s3, u, f, g, score) {
+    var key = s0 + ',' + s1 + ',' + s2 + ',' + s3 + ',' + (u * 162 + f * 81 + g);
+    var old = layer.get(key);
+    if (!old) { layer.set(key, { s: [s0, s1, s2, s3], u: u, f: f, g: g, score: score }); stateCount++; }
+    else if (score > old.score) old.score = score;
+  }
+  var U_J = 27, U_D = 9, U_C = 3, U_M = 1;   // u 裡各種百搭的位置
+  var stateCount = 0;                        // 這次搜尋走過幾個狀態
+  var TOO_MANY = -2;                         // bestPointsTwist: 狀態太多, 沒有搜尋完
+
+  // budget: 最多走過幾個狀態, 超過就放棄並回傳 TOO_MANY; 沒給就搜尋到完
+  function bestPointsTwist(fixed, free, needFree, budget) {
+    stateCount = 0;
+    var must = [], may = [], mustK = [0, 0, 0, 0, 0], haveK = [0, 0, 0, 0, 0], i;
+    for (i = 0; i < 52; i++) { must.push(0); may.push(0); }
+    fixed.forEach(function (id) {
+      if (isJoker(id)) { mustK[kind(id)]++; haveK[kind(id)]++; } else must[color(id) * 13 + num(id) - 1]++;
+    });
+    free.forEach(function (id) { if (isJoker(id)) haveK[kind(id)]++; else may[color(id) * 13 + num(id) - 1]++; });
+    var haveJ = haveK[1], haveD = haveK[2], haveC = haveK[3], haveM = haveK[4];
+
+    var from = new Map(), to, n, c;
+    layerPut(from, 0, 0, 0, 0, 0, 0, 0, 0);
+    for (n = 1; n <= 13; n++) {
+      // 變色牌佔這個數字: 讓一個順子換到另一種顏色, 或接在順子最後面, 或從它開始一個新的順子
+      if (budget && stateCount > budget) return TOO_MANY;
+      // 一輪處理 "已經用了 pass 張變色牌" 的狀態, 產生的都是多用一張的, 留給下一輪
+      for (var pass = 0; pass < haveC; pass++) {
+        var queue = [];
+        from.forEach(function (st) { if (Math.floor(st.u / U_C) % 3 === pass) queue.push(st); });
+        for (i = 0; i < queue.length; i++) {
+          var q = queue[i], s;
+          for (var b = 0; b < 4; b++) {   // 新的順子, 從變色牌開始
+            if (slotRunCount(q.s[b]) >= 3) continue;
+            s = q.s.slice(); s[b] += RUN_AT[3];
+            layerPut(from, s[0], s[1], s[2], s[3], q.u + U_C, q.f, 0, q.score + n);
+          }
+          for (var a = 0; a < 4; a++) {
+            for (var t = 0; t < 3; t++) {
+              if (!((q.s[a] % 4096 >> (2 * t)) & 3)) continue;
+              if (t >= 1) {   // 接在最後面: 順子原本至少要有 2 張
+                s = q.s.slice(); s[a] -= RUN_AT[t];
+                layerPut(from, s[0], s[1], s[2], s[3], q.u + U_C, q.f, 0, q.score + n);
+              }
+              for (b = 0; b < 4; b++) {   // 換到另一種顏色
+                if (b === a || slotRunCount(q.s[b]) >= 3) continue;
+                s = q.s.slice(); s[a] -= RUN_AT[t]; s[b] += RUN_AT[Math.min(t + 1, 2) + 3];
+                layerPut(from, s[0], s[1], s[2], s[3], q.u + U_C, q.f, 0, q.score + n);
+              }
+            }
+          }
+        }
+      }
+
+      for (c = 0; c < 4; c++) {
+        var lo = must[c * 13 + n - 1], hi = lo + may[c * 13 + n - 1], pow = POW3[c];
+        if (budget && stateCount > budget) return TOO_MANY;
+        to = new Map();
+        from.forEach(function (st) {
+          if (budget && stateCount > budget) return;
+          var moves = slotMoves(st.s[c], n === 13);
+          var usedJ = Math.floor(st.u / U_J), usedD = Math.floor(st.u / U_D) % 3, usedM = st.u % 3;
+          var s0 = st.s[0], s1 = st.s[1], s2 = st.s[2], s3 = st.s[3];
+          for (var k = 0; k < moves.length; k += 4) {
+            var F = moves[k + 1], d = moves[k + 2], m = moves[k + 3];
+            if (usedD + d > haveD || usedM + m > haveM) continue;
+            var need = F - d, code = moves[k];
+            if (c === 0) s0 = code; else if (c === 1) s1 = code; else if (c === 2) s2 = code; else s3 = code;
+            for (var j = Math.max(0, need - hi); j <= need && usedJ + j <= haveJ; j++) {
+              var toRun = need - j;
+              for (var used = Math.max(lo, toRun); used <= hi; used++) {
+                layerPut(to, s0, s1, s2, s3, st.u + j * U_J + d * U_D + m * U_M, st.f || used > lo ? 1 : 0,
+                  st.g + (used - toRun) * pow, st.score + n * (used + j) + d * (2 * n + 1));
+              }
+            }
+          }
+        });
+        from = to;
+      }
+
+      // 這個數字的同數組在這裡結算
+      to = new Map();
+      from.forEach(function (st) {
+        var counts = groupCounts(st.g);
+        var usedJ = Math.floor(st.u / U_J), usedD = Math.floor(st.u / U_D) % 3, usedM = st.u % 3;
+        for (var jg = 0; usedJ + jg <= haveJ; jg++) for (var dg = 0; usedD + dg <= haveD; dg++) for (var mg = 0; usedM + mg <= haveM; mg++) {
+          if (!groupsFit(counts, jg, dg, mg)) continue;
+          layerPut(to, st.s[0], st.s[1], st.s[2], st.s[3], st.u + jg * U_J + dg * U_D + mg * U_M, st.f, 0, st.score + n * (jg + 2 * dg));
+        }
+      });
+      from = to;
+    }
+
+    var best = -1;
+    from.forEach(function (st) {
+      if (st.score <= best) return;
+      var used = [0, Math.floor(st.u / U_J), Math.floor(st.u / U_D) % 3, Math.floor(st.u / U_C) % 3, st.u % 3], extra = st.f;
+      for (var k = 1; k <= 4; k++) {
+        if (used[k] < mustK[k]) return;
+        if (used[k] > mustK[k]) extra = 1;
+      }
+      if (needFree && !extra) return;
+      for (var x = 0; x < 4; x++) if (!slotDone(st.s[x])) return;
+      best = st.score;
+    });
+    return best;
+  }
+
   /**
    * 提示: 手上還有沒有牌可以出. 只回答有沒有, 不說是哪幾張.
    *   t: { before (回合開始時的桌面), table (現在的桌面), hand (現在的手牌), melded (破冰了沒) }
@@ -292,6 +673,7 @@
    *   'yes'    有. 桌上現在的牌全部留著, 再從手上至少出一張, 排得出合規則的桌面
    *   'no'     沒有. 手上剩下的牌一張都出不了; 還沒破冰的話, 是湊不到破冰的分數
    *   'stuck'  桌上現在的牌 (包括這回合放上去的) 怎麼排都不合規則, 要先收回
+   *   'maybe'  只有變臉版會出現: 簡單的出法都找不到, 但特殊百搭的排法太多, 沒辦法全部試完
    */
   function hint(t) {
     var old = {}, fixed = [], need = t.melded ? 0 : OPEN_POINTS;
@@ -300,9 +682,60 @@
     t.table.forEach(function (set) {
       set.forEach(function (id) { if (t.melded || !old[id]) fixed.push(id); });
     });
+    if (fixed.some(isSpecial) || t.hand.some(isSpecial)) return hintTwist(t, fixed, need);
     if (bestPoints(fixed, t.hand, true) >= need) return 'yes';
     if (!fixed.length || bestPoints(fixed, [], false) >= need) return 'no';
     return 'stuck';
+  }
+
+  var HINT_BUDGET = 100000;   // 有特殊百搭時, 完整搜尋最多走過幾個狀態
+  var HINT_BUDGET_ONE = 30000;   // 只拆開一組的搜尋, 每次最多走過幾個狀態
+
+  /*
+   * 有特殊百搭時的提示. 完整搜尋可能很久, 所以先試便宜又確定的:
+   *   1. 桌上含特殊百搭的牌組原封不動, 手上的特殊百搭不用, 其他的牌做完整搜尋 (和標準版一樣快)
+   *   2. 手上的牌直接接到桌上的牌組, 或手上的牌配特殊百搭自己湊成一組
+   *   3. 全部的牌做完整搜尋, 但有狀態數的上限
+   *   4. 超過上限: 改成一次只拆開一組含特殊百搭的牌組, 其他含特殊百搭的牌組不動. 還是找不到就回答 'maybe'
+   */
+  function hintTwist(t, fixed, need) {
+    var mine = {}, kept = 0, now = 0, rest = [], valid = true, frozen = [];
+    fixed.forEach(function (id) { mine[id] = true; });
+    var sets = t.table.filter(function (set) { return set.some(function (id) { return mine[id]; }); });
+    sets.forEach(function (set) {
+      var a = analyze(set);
+      if (!a) valid = false; else now += a.points;
+      if (a && set.some(isSpecial)) { kept += a.points; frozen.push({ set: set, points: a.points }); }
+      else Array.prototype.push.apply(rest, set);
+    });
+    var plain = t.hand.filter(function (id) { return !isSpecial(id); });
+
+    if (!rest.some(isSpecial)) {
+      var p = bestPoints(rest, plain, true);
+      if (p >= 0 && p + kept >= need) return 'yes';
+    }
+    if (valid) {
+      if (t.melded) {
+        for (var h = 0; h < t.hand.length; h++) {
+          for (var s = 0; s < sets.length; s++) if (analyze(sets[s].concat(t.hand[h]))) return 'yes';
+        }
+      }
+      var melds = handMelds(t.hand, true);
+      if (melds.sets.length && now + melds.points >= need) return 'yes';
+    }
+    var full = bestPointsTwist(fixed, t.hand, true, HINT_BUDGET);
+    if (full >= need) return 'yes';
+    if (full === TOO_MANY) {
+      for (var k = -1; k < frozen.length; k++) {   // -1: 一組都不拆, 但手上的特殊百搭可以用
+        var open = k < 0 ? rest : rest.concat(frozen[k].set);
+        var got = bestPointsTwist(open, t.hand, true, HINT_BUDGET_ONE);
+        if (got >= 0 && got + kept - (k < 0 ? 0 : frozen[k].points) >= need) return 'yes';
+      }
+      return 'maybe';
+    }
+    if (!fixed.length || (valid && now >= need)) return 'no';
+    var alone = bestPointsTwist(fixed, [], false, HINT_BUDGET);
+    return alone === TOO_MANY ? 'maybe' : alone >= need ? 'no' : 'stuck';
   }
 
   /* ---------- 電腦出牌 ---------- */
@@ -348,6 +781,7 @@
     var cnt = [], jokers = [], n0;
     for (n0 = 0; n0 < 52; n0++) cnt.push([]);
     hand.forEach(function (id) {
+      if (isSpecial(id)) return;   // 特殊百搭另外處理, 見 specialSets
       if (isJoker(id)) jokers.push(id); else cnt[color(id) * 13 + num(id) - 1].push(id);
     });
     var cur = [], curTiles = 0, curPoints = 0;
@@ -412,6 +846,48 @@
 
     rec(0);
     return best;
+  }
+
+  /*
+   * 用手上的特殊百搭湊牌組 (變臉版). 只找最簡單的湊法:
+   *   雙倍牌, 變色牌: 配手上的兩張數字牌. 鏡子牌: 配手上兩對一模一樣的牌 (3 4 鏡 4 3, 或 紅5 藍5 鏡 藍5 紅5).
+   * 回傳 { sets, tiles, points }.
+   */
+  function specialSets(hand) {
+    var left = hand.slice(), out = { sets: [], tiles: 0, points: 0 }, found = true;
+    function tryWith(sp) {
+      var plain = left.filter(function (id) { return !isJoker(id); }), best = null, bestSet = null, i, j;
+      function consider(set) {
+        var a = analyze(set);
+        if (a && (!best || a.points > best.points)) { best = a; bestSet = set; }
+      }
+      if (kind(sp) === 4) {
+        var twins = [], first = {};
+        plain.forEach(function (id) { if (first[id % 52] === undefined) first[id % 52] = id; else twins.push([first[id % 52], id]); });
+        for (i = 0; i < twins.length; i++) for (j = i + 1; j < twins.length; j++) consider([twins[i][0], twins[j][0], sp, twins[j][1], twins[i][1]]);
+      } else {
+        for (i = 0; i < plain.length; i++) for (j = i + 1; j < plain.length; j++) consider([plain[i], plain[j], sp]);
+      }
+      if (!best) return false;
+      out.sets.push(bestSet); out.tiles += bestSet.length; out.points += best.points;
+      bestSet.forEach(function (id) { removeFrom(left, id); });
+      return true;
+    }
+    while (found) {
+      found = false;
+      for (var k = 0; k < left.length && !found; k++) if (isSpecial(left[k])) found = tryWith(left[k]);
+    }
+    return out;
+  }
+
+  // 手上的牌能湊出哪些牌組: 先用數字牌和萬用牌, 剩下的再配特殊百搭
+  function handMelds(hand, byPoints) {
+    var melds = findMelds(hand, byPoints);
+    if (!hand.some(isSpecial)) return melds;
+    var used = {};
+    melds.sets.forEach(function (set) { set.forEach(function (id) { used[id] = true; }); });
+    var extra = specialSets(hand.filter(function (id) { return !used[id]; }));
+    return { sets: melds.sets.concat(extra.sets), tiles: melds.tiles + extra.tiles, points: melds.points + extra.points };
   }
 
   // 沒有萬用牌的順子: 回傳依數字排好的牌, 其他情況回傳 null
@@ -524,8 +1000,8 @@
     function usable() { return keepJokers() ? hand.filter(function (id) { return !isJoker(id); }) : hand; }
 
     if (!state.melded) {
-      var open = findMelds(usable(), false);
-      if (open.points < OPEN_POINTS) open = findMelds(usable(), true);
+      var open = handMelds(usable(), false);
+      if (open.points < OPEN_POINTS) open = handMelds(usable(), true);
       if (open.points < OPEN_POINTS) return null;
       placeMelds(open, hand, table, placed);
       return { hand: hand, table: table, placed: placed };
@@ -533,7 +1009,7 @@
 
     var changed = true;
     while (changed && hand.length) {
-      changed = placeMelds(findMelds(usable(), false), hand, table, placed);
+      changed = placeMelds(handMelds(usable(), false), hand, table, placed);
       if (persona.extend && extendTable(hand, table, placed, persona)) changed = true;
       if (!changed && persona.borrow) changed = borrowOnce(hand, table, placed, keepJokers());
     }
@@ -546,14 +1022,14 @@
   }
 
   var api = {
-    TILE_COUNT: TILE_COUNT, HAND_SIZE: HAND_SIZE, OPEN_POINTS: OPEN_POINTS, JOKER_PENALTY: JOKER_PENALTY,
-    isJoker: isJoker, num: num, color: color,
+    TILE_COUNT: TILE_COUNT, TWIST_TILE_COUNT: TWIST_TILE_COUNT, HAND_SIZE: HAND_SIZE, OPEN_POINTS: OPEN_POINTS, JOKER_PENALTY: JOKER_PENALTY,
+    isJoker: isJoker, isSpecial: isSpecial, kind: kind, num: num, color: color,
     shuffledDeck: shuffledDeck,
     analyze: analyze, arrange: arrange, setKey: setKey,
     sortByColor: sortByColor, sortByNumber: sortByNumber, handPoints: handPoints,
     validateTurn: validateTurn,
-    bestPoints: bestPoints, hint: hint,
-    PERSONAS: PERSONAS, findMelds: findMelds, botMove: botMove
+    bestPoints: bestPoints, hint: hint, searched: function () { return stateCount; },
+    PERSONAS: PERSONAS, findMelds: findMelds, handMelds: handMelds, botMove: botMove
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TileRummy = api;
