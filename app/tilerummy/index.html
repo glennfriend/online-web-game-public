@@ -15,6 +15,7 @@
     --accent-soft: rgba(47, 111, 222, 0.14);
     --ok: #2e8b57;
     --bad: #c0392b;
+    --draw: #2e8b57;
     --table: #e6efe6;
     --tile: #fbf9f3;
     --tile-edge: #cbc4b3;
@@ -30,6 +31,7 @@
       --accent-soft: rgba(110, 160, 255, 0.2);
       --ok: #5fd08f;
       --bad: #ff7b6e;
+      --draw: #2f9460;
       --table: #1d2a24;
       --tile: #f1efe8;
       --tile-edge: #8f8a7c;
@@ -162,13 +164,15 @@
   #rack .tile.new { background: #fff3c4; }
   #rack .slot.back { grid-column: span 2; width: auto; font-size: 13px; }
 
-  .actions { display: grid; grid-template-columns: 36px 1fr 1fr 1fr 2fr; gap: 6px; flex: none; }
+  .actions { display: grid; grid-template-columns: 36px 1fr 1fr 1.6fr; gap: 6px; flex: none; }
   .actions button {
     border: 1px solid var(--border); background: var(--panel); border-radius: 10px;
     min-height: 36px; font-size: 14px; cursor: pointer;
   }
   .actions button:active { transform: scale(0.97); }
-  .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  /* 結束回合的按鈕只有一顆, 意思不同顏色就不同: 抽牌 (或跳過) 是綠色, 完成是藍色 */
+  .actions button.draw { background: var(--draw); border-color: var(--draw); color: #fff; font-weight: 600; }
+  .actions button.done { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .actions button:disabled { opacity: 0.4; cursor: default; transform: none; }
   /* 切換大桌面的按鈕: 只有圖示. 一般畫面顯示 "放大", 大桌面顯示 "縮回" */
   #btnBig { display: flex; align-items: center; justify-content: center; padding: 0; }
@@ -176,7 +180,7 @@
   #btnBig .shrink, body.big #btnBig .grow { display: none; }
   body.big #btnBig .shrink { display: inline; }
   body.big #btnBig { border-color: var(--accent); color: var(--accent); }
-  /* 完成不能按的時候, 按鈕上直接寫原因 */
+  /* 桌上的牌還不能完成的時候, 按鈕上直接寫原因 */
   .actions button.why:disabled {
     opacity: 1; background: var(--panel); border-color: var(--bad); color: var(--bad); font-size: 13px; font-weight: 400;
   }
@@ -250,8 +254,7 @@
     </button>
     <button id="btnUndo">復原</button>
     <button id="btnHint">提示</button>
-    <button id="btnDraw">抽牌</button>
-    <button id="btnDone" class="primary">完成</button>
+    <button id="btnTurn" class="draw">抽牌</button>
   </div>
 
   <div id="table"></div>
@@ -275,7 +278,7 @@
     </ul>
     <h3>你的回合</h3>
     <ul>
-      <li>出牌, 或抽一張牌. 兩個只能選一個</li>
+      <li>出牌, 或抽一張牌. 兩個只能選一個, 所以結束回合的按鈕只有一顆: 桌面沒動過的時候是綠色的 "抽牌" (牌堆空了是 "跳過"), 放了牌之後變成藍色的 "完成"</li>
       <li>破冰: 第一次出牌只能用自己手上的牌開新的牌組, 合計至少 30 分 (牌上的數字就是分數). 破冰之前不能動桌上的牌</li>
       <li>破冰之後桌上所有牌都能重新組合: 加牌, 拆開, 合併都可以. 按完成的時候, 桌上每一組都要成立, 桌上原有的牌要全部留在桌上, 而且至少從手上出一張</li>
     </ul>
@@ -286,8 +289,8 @@
       <li>沒有選牌的時候點 +: 選取那一整組</li>
       <li>左上角有小圓點的牌是這回合從手上放出去的, 選起來再點 "收回" 可以拿回手上</li>
       <li>紅色虛線框: 這一組還不成立</li>
-      <li>復原: 回到這回合剛開始的樣子. 桌面沒動過才能抽牌</li>
-      <li>完成不能按的時候, 按鈕上會寫原因</li>
+      <li>復原: 回到這回合剛開始的樣子. 放了牌又想改成抽牌, 先按復原, 按鈕就會變回 "抽牌"</li>
+      <li>放了牌但還不能完成的時候, 按鈕變成紅框, 上面會寫原因</li>
       <li>提示: 告訴你手上還有沒有牌可以出, 只回答有或沒有, 不會說是哪幾張. 要重排桌面才出得了的牌也算在內. 還沒破冰的時候, 回答的是湊不湊得到 30 分</li>
       <li>復原左邊的方框按鈕: 切換大桌面. 大桌面只留一排按鈕和手牌, 其他空間都給桌面. 再按一次回到原本的畫面</li>
       <li>最上面的 "上回合 00:42": 你上一個回合花了多久. 輪到你時開始算, 回合結束才顯示</li>
@@ -336,7 +339,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var oppsEl = $('opps'), tableEl = $('table'), toastEl = $('toast');
   var rackEl = $('rack'), mainEl = document.querySelector('main');
-  var btnUndo = $('btnUndo'), btnHint = $('btnHint'), btnDraw = $('btnDraw'), btnDone = $('btnDone'), btnBig = $('btnBig');
+  var btnUndo = $('btnUndo'), btnHint = $('btnHint'), btnTurn = $('btnTurn'), btnBig = $('btnBig');
 
   var pool = [], hands = [[], [], [], []], melded = [], table = [];
   var turn = -1, over = true, passes = 0;
@@ -653,6 +656,11 @@
     endMine();
   }
 
+  // 結束回合的那一顆按鈕: 放了牌就是完成, 沒放就是抽牌
+  function endTurn() {
+    if (modified()) done(); else draw();
+  }
+
   /* ---------- 畫面 ---------- */
   function tileHTML(id, cls, tag) {
     var joker = E.isJoker(id);
@@ -704,7 +712,7 @@
     rackEl.innerHTML = html;
   }
 
-  // 完成為什麼不能按: 寫在按鈕上, 所以要短
+  // 為什麼還不能完成: 寫在按鈕上, 所以要短
   function whyNot(check) {
     if (check.reason === 'invalid') return '還有 ' + check.count + ' 組不成立';
     if (check.reason === 'points') return '破冰 ' + check.points + ' / ' + E.OPEN_POINTS + ' 分';
@@ -713,17 +721,15 @@
     return '這樣排不行';
   }
 
+  // 結束回合的按鈕只有一顆. 桌面沒動過: 抽牌 (牌堆空了是跳過). 動過: 完成, 還不能完成就寫原因
   function renderControls() {
-    var mine = myTurn();
-    var check = mine ? checkTurn() : null;
-    var why = mine && modified() && !check.ok;
-    btnUndo.disabled = !mine || !modified();
+    var mine = myTurn(), changed = mine && modified();
+    var check = changed ? checkTurn() : null, why = changed && !check.ok;
+    btnUndo.disabled = !changed;
     btnHint.disabled = !mine;
-    btnDraw.disabled = !mine || modified();
-    btnDraw.textContent = pool.length ? '抽牌' : '跳過';
-    btnDone.disabled = !(check && check.ok);
-    btnDone.textContent = why ? whyNot(check) : '完成';
-    btnDone.classList.toggle('why', why);
+    btnTurn.disabled = !mine || why;
+    btnTurn.textContent = why ? whyNot(check) : changed ? '完成' : pool.length ? '抽牌' : '跳過';
+    btnTurn.className = why ? 'why' : changed ? 'done' : 'draw';
     $('lastTurn').innerHTML = lastMs === null ? '' : '上回合 <b>' + mmss(lastMs) + '</b>';
   }
 
@@ -811,8 +817,7 @@
   btnBig.addEventListener('click', toggleBig);
   btnUndo.addEventListener('click', undo);
   btnHint.addEventListener('click', hint);
-  btnDraw.addEventListener('click', draw);
-  btnDone.addEventListener('click', done);
+  btnTurn.addEventListener('click', endTurn);
 
   $('btnHelp').addEventListener('click', function () { $('help').hidden = false; });
   $('btnHelpClose').addEventListener('click', function () { $('help').hidden = true; });
