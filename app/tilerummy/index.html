@@ -132,7 +132,7 @@
   .set { display: flex; flex-wrap: wrap; gap: 1px; border-radius: 6px; }
   .set.bad { outline: 2px dashed var(--bad); outline-offset: 2px; }
   .slot {
-    flex: none; width: clamp(16px, calc(var(--tw) * 0.7), 24px); height: var(--th); padding: 0;
+    flex: none; width: clamp(16px, calc(var(--tw) * 0.7), 20px); height: var(--th); padding: 0;
     border: 1.5px dashed var(--border); border-radius: 5px; background: transparent;
     color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer;
   }
@@ -145,7 +145,7 @@
     /* 手牌和桌上的牌同一個尺寸 (--tw, --th), 全部排出來不捲動. 沒有外框, 直接排在頁面上.
        上面留一點空間給選取時往上浮的牌 */
     flex: none;
-    display: grid; grid-template-columns: repeat(auto-fill, var(--tw)); gap: 4px; justify-content: space-between;
+    display: grid; grid-template-columns: repeat(auto-fill, var(--tw)); gap: 4px 3px; justify-content: space-between;
     padding: 4px 2px 0;
   }
   /* 排序鈕和手牌共用空間: 佔最後一排右邊的幾格 (--seg-span 由 fitTiles 算), 那一排滿了才會換到下一排 */
@@ -162,23 +162,23 @@
   #rack .tile.new { background: #fff3c4; }
   #rack .slot.back { grid-column: span 2; width: auto; font-size: 13px; }
 
-  .actions { display: grid; grid-template-columns: 40px 1fr 1fr 1.6fr; gap: 6px; flex: none; }
+  .actions { display: grid; grid-template-columns: 36px 1fr 1fr 1.6fr; gap: 6px; flex: none; }
   .actions button {
     border: 1px solid var(--border); background: var(--panel); border-radius: 10px;
-    min-height: 40px; font-size: 15px; cursor: pointer;
+    min-height: 36px; font-size: 14px; cursor: pointer;
   }
   .actions button:active { transform: scale(0.97); }
   .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .actions button:disabled { opacity: 0.4; cursor: default; transform: none; }
   /* 切換大桌面的按鈕: 只有圖示. 一般畫面顯示 "放大", 大桌面顯示 "縮回" */
   #btnBig { display: flex; align-items: center; justify-content: center; padding: 0; }
-  #btnBig svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #btnBig svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #btnBig .shrink, body.big #btnBig .grow { display: none; }
   body.big #btnBig .shrink { display: inline; }
   body.big #btnBig { border-color: var(--accent); color: var(--accent); }
   /* 完成不能按的時候, 按鈕上直接寫原因 */
   .actions button.why:disabled {
-    opacity: 1; background: var(--panel); border-color: var(--bad); color: var(--bad); font-size: 14px; font-weight: 400;
+    opacity: 1; background: var(--panel); border-color: var(--bad); color: var(--bad); font-size: 13px; font-weight: 400;
   }
 
   /* 大桌面: 第一排按鈕, 第二排手牌, 剩下全部是桌面. 標題和對手收起來 */
@@ -728,8 +728,9 @@
     rackEl.style.setProperty('--seg-span', Math.max(1, Math.min(n, span)));
   }
   function fitTiles() {
-    // 手機上最大的尺寸: 一排剛好放得下兩組四張的牌
-    var max = Math.min(TILE_MAX, (mainEl.clientWidth - 90) / 8);
+    // 手機上最大的尺寸: 一排剛好放得下兩組四張的牌.
+    // 82 = 8 張牌以外的寬度: main 左右邊距 12, 桌面的邊框和邊距 14, 兩組各 (+ 格子 20, 牌縫 4), 兩組中間 8
+    var max = Math.min(TILE_MAX, (mainEl.clientWidth - 82) / 8);
     for (var w = max; ; w = Math.floor((w - 0.01) / TILE_STEP) * TILE_STEP) {
       if (w < TILE_MIN) w = TILE_MIN;
       mainEl.style.setProperty('--tw', w + 'px');
