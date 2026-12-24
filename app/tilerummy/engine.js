@@ -971,6 +971,62 @@
     return false;
   }
 
+  /**
+   * 提示用: 下一步可以怎麼出. 每一步都是畫面上的一次操作: 選幾張牌, 放進某一組或另外開一組.
+   *   t: { table (現在的桌面, 每一組都要成立), hand, melded, points (還沒破冰時, 這回合已經放上桌的分數) }
+   * 回傳 { pick (要選的牌), to (放進桌上第幾組, -1 = 開新的一組), kind }, 找不到回傳 null. kind:
+   *   meld     手上的牌自己湊成一組
+   *   extend   手上的一張接到桌上的牌組
+   *   split    手上的一張插進順子中間: 和順子後半段一起開新的一組
+   *   borrow   從桌上借一張, 和手上兩張湊成新的一組
+   *   prepare  還沒出牌, 先把桌上的順子拆成兩組, 下一步才借得到牌
+   * 只找電腦對手會的那幾種出法, 所以回傳 null 不代表真的沒牌可出 (要大幅重排桌面的找不到).
+   */
+  function nextStep(t) {
+    var hand = t.hand, table = t.table, h, s, a, b;
+    if (!t.melded) {
+      var have = t.points || 0, open = handMelds(hand, false);
+      if (have + open.points < OPEN_POINTS) open = handMelds(hand, true);
+      if (!open.sets.length || have + open.points < OPEN_POINTS) return null;
+      return { pick: open.sets[0], to: -1, kind: 'meld' };
+    }
+    var melds = handMelds(hand, false);
+    if (melds.sets.length) return { pick: melds.sets[0], to: -1, kind: 'meld' };
+
+    // 百搭排在後面: 有數字牌可以出就先出數字牌
+    var order = hand.filter(function (id) { return !isJoker(id); }).concat(hand.filter(isJoker));
+    for (h = 0; h < order.length; h++) {
+      for (s = 0; s < table.length; s++) if (analyze(table[s].concat(order[h]))) return { pick: [order[h]], to: s, kind: 'extend' };
+    }
+    for (h = 0; h < order.length; h++) {
+      var x = order[h];
+      if (isJoker(x)) break;
+      for (s = 0; s < table.length; s++) {
+        var run = plainRun(table[s]);
+        if (!run || color(run[0]) !== color(x)) continue;
+        var left = run.filter(function (y) { return num(y) <= num(x); });
+        var right = [x].concat(run.filter(function (y) { return num(y) > num(x); }));
+        if (analyze(left) && analyze(right)) return { pick: right, to: -1, kind: 'split' };
+      }
+    }
+    for (s = 0; s < table.length; s++) {
+      for (var xi = 0; xi < table[s].length; xi++) {
+        var lend = table[s][xi], rest = without(table[s], lend);
+        if (!rest) continue;
+        for (a = 0; a < hand.length; a++) {
+          for (b = a + 1; b < hand.length; b++) {
+            if (isJoker(hand[a]) && isJoker(hand[b])) continue;
+            if (!analyze([hand[a], hand[b], lend])) continue;
+            // 借走之後剩下的還是一組: 直接借. 會斷成兩段: 先把後半段分出去, 借的那張留在前半段的尾巴
+            if (rest.length === 1) return { pick: [hand[a], hand[b], lend], to: -1, kind: 'borrow' };
+            return { pick: rest[1], to: -1, kind: 'prepare' };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   function placeMelds(melds, hand, table, placed) {
     melds.sets.forEach(function (set) {
       table.push(set.slice());
@@ -1029,7 +1085,7 @@
     sortByColor: sortByColor, sortByNumber: sortByNumber, handPoints: handPoints,
     validateTurn: validateTurn,
     bestPoints: bestPoints, hint: hint, searched: function () { return stateCount; },
-    PERSONAS: PERSONAS, findMelds: findMelds, handMelds: handMelds, botMove: botMove
+    PERSONAS: PERSONAS, findMelds: findMelds, handMelds: handMelds, nextStep: nextStep, botMove: botMove
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TileRummy = api;

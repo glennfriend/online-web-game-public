@@ -16,6 +16,8 @@
     --ok: #2e8b57;
     --bad: #c0392b;
     --draw: #2e8b57;
+    --hint: #e8830c;
+    --hint-soft: rgba(232, 131, 12, 0.28);
     --table: #e6efe6;
     --tile: #fbf9f3;
     --tile-edge: #cbc4b3;
@@ -32,6 +34,8 @@
       --ok: #5fd08f;
       --bad: #ff7b6e;
       --draw: #2f9460;
+      --hint: #ffa133;
+      --hint-soft: rgba(255, 161, 51, 0.3);
       --table: #1d2a24;
       --tile: #f1efe8;
       --tile-edge: #8f8a7c;
@@ -121,6 +125,14 @@
     transform: translateY(-5px); z-index: 1;
     box-shadow: 0 0 0 2px var(--accent), 0 5px 7px rgba(0, 0, 0, 0.28);
   }
+  /* 提示標出來的牌和要點的位置: 橘色外框, 一閃一閃. 和選取的藍框分開, 兩個可以同時出現 */
+  .tile.hint, .slot.hint { animation: hint 0.9s ease-in-out infinite alternate; z-index: 1; }
+  .tile.hint.sel { animation: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--hint), 0 5px 7px rgba(0, 0, 0, 0.28); }
+  .slot.hint, body.has-sel .slot.hint { border-style: solid; border-color: var(--hint); color: var(--hint); background: var(--hint-soft); font-weight: 700; }
+  @keyframes hint {
+    from { box-shadow: 0 0 0 2px var(--hint), 0 0 0 0 var(--hint-soft); }
+    to { box-shadow: 0 0 0 3px var(--hint), 0 0 0 7px var(--hint-soft); }
+  }
   .tile.mine::after {   /* 這回合從手上放出去的牌 */
     content: ""; position: absolute; left: 2px; top: 2px; width: 4px; height: 4px; border-radius: 50%;
     background: var(--accent);
@@ -203,6 +215,13 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); pointer-events: none;
   }
   #toast[hidden] { display: none; }
+  /* 帶按鈕的提示 (幫我放): 不會自己消失, 按鈕要點得到 */
+  #toast.sticky { pointer-events: auto; display: flex; align-items: center; gap: 10px; }
+  #toast.sticky span { flex: 1; }
+  #toast button {
+    flex: none; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--hint); color: #fff; font-size: 14px; font-weight: 600;
+  }
 
   /* 玩法說明, 結算 */
   .overlay {
@@ -322,7 +341,8 @@
       <li>紅色虛線框: 這一組還不成立</li>
       <li>復原: 回到這回合剛開始的樣子. 放了牌又想改成抽牌, 先按復原, 按鈕就會變回 "抽牌"</li>
       <li>放了牌但還不能完成的時候, 按鈕變成紅框, 上面會寫原因</li>
-      <li>提示: 告訴你手上還有沒有牌可以出, 只回答有或沒有, 不會說是哪幾張. 要重排桌面才出得了的牌也算在內. 還沒破冰的時候, 回答的是湊不湊得到 30 分. 變臉版桌上的特殊百搭很多時, 排法多到試不完, 這時提示會說 "找不到", 意思是不保證沒有</li>
+      <li>提示: 可以連按三次, 一次比一次多. 第一次只說手上還有沒有牌可以出 (要重排桌面才出得了的也算; 還沒破冰時, 回答的是湊不湊得到 30 分). 第二次把可以出的牌用橘色框標出來. 第三次連要點哪裡也標出來, 照著選牌再點發亮的 + 就好, 或按 "幫我放" 讓它直接放上去. 一次只教一步, 做完再按提示看下一步</li>
+      <li>提示教的是簡單的出法: 開新的一組, 接牌, 插牌拆順子, 借一張. 要重排好幾組才出得了的, 只會告訴你有, 教不了步驟. 變臉版桌上的特殊百搭很多時, 排法多到試不完, 這時會說 "找不到", 意思是不保證沒有</li>
       <li>復原左邊的方框按鈕: 切換大桌面. 大桌面只留一排按鈕和手牌, 其他空間都給桌面. 再按一次回到原本的畫面</li>
       <li>最上面的 "上回合 00:42": 你上一個回合花了多久. 輪到你時開始算, 回合結束才顯示</li>
       <li>手牌右下角的 "顏色 / 數字": 切換手牌的排序</li>
@@ -398,6 +418,9 @@
   var total = 0, rounds = 0;           // 你的累計分數和打了幾局
   var lastMs = null;                   // 你上一回合花了多久 (毫秒), null = 這一局還沒有
   var gen = 0;                         // 每次開新局就 +1, 讓舊的計時器失效
+  var hintStep = null;                 // 提示正在標的那一步: { pick, to, kind, level (2 = 只標牌, 3 = 連位置也標) }
+  var hintLevel = 0;                   // 這個局面按了幾次提示; 桌面或手牌一變就歸零
+  var hintDeep = false;                // 這回合看過出法了: 之後按提示直接給下一步
   var twist = false;                   // 這一局是不是變臉版 (多 6 張特殊百搭)
   try { twist = localStorage.getItem(TWIST_KEY) === '1'; } catch (e) { /* 讀不到就用標準版 */ }
 
@@ -507,6 +530,7 @@
   /* ---------- 流程 ---------- */
   function newGame() {
     gen++;
+    clearHint();
     var deck = E.shuffledDeck(Math.random, twist);
     try { localStorage.setItem(TWIST_KEY, twist ? '1' : '0'); } catch (e) { /* 存不了就下次再問 */ }
     hands = [[], [], [], []];
@@ -538,6 +562,7 @@
     start = { table: copyTable(table), hand: hands[0].slice(), inHand: inHand, key: tableKey(table) };
     // 等電腦的時候先選好的手牌留著, 其他的取消
     selected().forEach(function (id) { if (!inHand[id]) delete sel[id]; });
+    clearHint(); hintDeep = false;
     save();
     clockStart();
     render();
@@ -565,6 +590,7 @@
   }
 
   function endMine() {
+    clearHint();
     clockStop();
     marks = {}; sel = {}; start = null;
     if (!hands[0].length) { endGame(0); return; }
@@ -614,11 +640,29 @@
   }
   /* 短暫的提示: 點了不能做的事, 或點對手看打法 */
   var TOAST_MS = 3200, toastTimer = 0;
-  function tell(text) {
-    toastEl.textContent = text;
-    toastEl.hidden = false;
+  // action = { label, run }: 多一顆按鈕, 而且不會自己消失, 要等 hideToast
+  function tell(text, action) {
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.hidden = true; }, TOAST_MS);
+    toastEl.textContent = '';
+    toastEl.classList.toggle('sticky', !!action);
+    if (action) {
+      var span = document.createElement('span'), btn = document.createElement('button');
+      span.textContent = text; btn.textContent = action.label;
+      btn.addEventListener('click', action.run);
+      toastEl.appendChild(span); toastEl.appendChild(btn);
+    } else {
+      toastEl.textContent = text;
+      toastTimer = setTimeout(hideToast, TOAST_MS);
+    }
+    toastEl.hidden = false;
+  }
+  function hideToast() { clearTimeout(toastTimer); toastEl.hidden = true; }
+  // 桌面或手牌變了: 提示標的東西不準了, 收掉
+  function clearHint() {
+    hintLevel = 0;
+    if (!hintStep) return;
+    hintStep = null;
+    hideToast();
   }
 
   function tapTile(id, onTable) {
@@ -650,6 +694,7 @@
     var ids = selected();
     var isOld = function (id) { return !start.inHand[id]; };
     if (!melded[0] && target && target.some(isOld)) { tell('破冰之前只能開新的牌組'); return; }
+    clearHint();
     lift(ids);
     if (!target) { target = []; table.push(target); }
     Array.prototype.push.apply(target, ids);
@@ -680,6 +725,7 @@
   function takeBack(ids) {
     var fromTable = ids.filter(function (id) { return hands[0].indexOf(id) < 0; });
     if (fromTable.some(function (id) { return !start.inHand[id]; })) { tell('桌上原有的牌不能收回手上'); return; }
+    clearHint();
     lift(fromTable);
     dropEmptySets();
     hands[0] = hands[0].concat(fromTable);
@@ -690,6 +736,7 @@
 
   function undo() {
     if (!myTurn() || !start) return;
+    clearHint();
     table = copyTable(start.table);
     hands[0] = start.hand.slice();
     sortHand();
@@ -697,15 +744,74 @@
     render();
   }
 
-  // 提示: 只說手上還有沒有牌可以出, 不說是哪幾張
+  /* 提示: 連按三次, 一次比一次多.
+     1. 只說手上還有沒有牌可以出 (完整的搜尋)
+     2. 把可以出的牌標出來
+     3. 連要點哪裡也標出來, 並多一顆 "幫我放"
+     一次只教一步. 這回合看過出法之後, 再按就直接給下一步 */
+  var STEP_TEXT = {
+    meld: '選發亮的牌, 再點發亮的 "+ 新牌組"',
+    extend: '選發亮的牌, 再點發亮的 +',
+    split: '發亮的牌一起選 (手上一張加順子的後半段), 再點 "+ 新牌組", 順子就拆成兩組',
+    borrow: '發亮的牌一起選 (手上兩張加桌上借的一張), 再點 "+ 新牌組"',
+    prepare: '先把桌上發亮的牌選起來, 點 "+ 新牌組" 拆成兩組. 做完再按提示'
+  };
+  function answerOnly() {
+    var answer = E.hint({ before: start.table, table: table, hand: hands[0], melded: melded[0] });
+    if (answer === 'stuck') tell('提示: 桌上現在的牌怎麼排都不成立, 先收回或按復原');
+    else if (answer === 'maybe') tell('提示: 找不到. 特殊百搭的排法太多試不完, 不保證沒有');
+    else if (answer === 'no' && !melded[0] && !modified()) tell('提示: 不到 ' + E.OPEN_POINTS + ' 分的手牌無法破冰');
+    else if (answer === 'no') tell('提示: 沒有, 手上剩下的牌都出不了');
+    return answer;
+  }
+  // 這回合自己放上桌, 而且已經成立的牌組合計幾分 (破冰用)
+  function placedPoints() {
+    return table.reduce(function (sum, set) {
+      var a = set.every(function (id) { return start.inHand[id]; }) && E.analyze(set);
+      return sum + (a ? a.points : 0);
+    }, 0);
+  }
+  function findStep() {
+    if (!table.every(E.analyze)) return 'bad';
+    return E.nextStep({ table: table, hand: hands[0], melded: melded[0], points: melded[0] ? 0 : placedPoints() });
+  }
   function hint() {
     if (!myTurn()) return;
-    var answer = E.hint({ before: start.table, table: table, hand: hands[0], melded: melded[0] });
-    if (answer === 'yes') tell('提示: 有, 手上還有牌可以出');
-    else if (answer === 'stuck') tell('提示: 桌上現在的牌怎麼排都不成立, 先收回或按復原');
-    else if (answer === 'maybe') tell('提示: 找不到. 特殊百搭的排法太多試不完, 不保證沒有');
-    else if (!melded[0] && !modified()) tell('提示: 不到 ' + E.OPEN_POINTS + ' 分的手牌無法破冰');
-    else tell('提示: 沒有, 手上剩下的牌都出不了');
+    var level = hintDeep ? 3 : Math.min(hintLevel + 1, 3);
+    if (level === 1) {
+      hintLevel = 1;
+      if (answerOnly() === 'yes') tell('提示: 有, 手上還有牌可以出. 再按一次看是哪幾張');
+      return;
+    }
+    var step = findStep();
+    if (step === 'bad') { tell('提示: 先把紅框的牌組排好, 或按復原, 再按提示'); return; }
+    if (!step) {
+      // 簡單的出法找不到: 回到只回答有沒有. 有的話, 是要重排好幾組的那一種
+      hintStep = null;
+      if (answerOnly() === 'yes') {
+        tell(!melded[0] && placedPoints() >= E.OPEN_POINTS ? '提示: 已經夠破冰了, 可以按完成'
+          : '提示: 有, 但要重排好幾組才出得了, 教不了步驟');
+      }
+      render();
+      return;
+    }
+    hintLevel = level;
+    hintStep = { pick: step.pick, to: step.to, kind: step.kind, level: level };
+    if (level === 2) {
+      tell(step.kind === 'prepare' ? '提示: 要先動桌上發亮的牌. 再按一次看怎麼做' : '提示: 發亮的牌可以出. 再按一次看放哪裡');
+    } else {
+      hintDeep = true;
+      tell(STEP_TEXT[step.kind], { label: '幫我放', run: applyHint });
+    }
+    render();
+  }
+  // 幫我放: 照提示的那一步放上去
+  function applyHint() {
+    if (!myTurn() || !hintStep) return;
+    var step = hintStep;
+    sel = {};
+    step.pick.forEach(function (id) { sel[id] = true; });
+    dropOn(step.to < 0 ? null : table[step.to]);
   }
 
   function done() {
@@ -738,7 +844,8 @@
   function tileHTML(id, cls, tag) {
     var joker = E.isJoker(id), kind = E.kind(id);
     var label = joker ? KIND_NAMES[kind] : COLOR_NAMES[E.color(id)] + ' ' + E.num(id);
-    return '<button class="tile ' + (joker ? 'joker' : 'c' + E.color(id)) + (sel[id] ? ' sel' : '') + (cls || '') +
+    var hinted = hintStep && hintStep.pick.indexOf(id) >= 0 ? ' hint' : '';
+    return '<button class="tile ' + (joker ? 'joker' : 'c' + E.color(id)) + (sel[id] ? ' sel' : '') + hinted + (cls || '') +
       '" data-t="' + id + '" aria-label="' + label + '" aria-pressed="' + (sel[id] ? 'true' : 'false') + '">' +
       (kind === 1 ? '<b class="star"></b>' : joker ? '<b class="glyph">' + KIND_GLYPHS[kind] + '</b>' : '<b>' + E.num(id) + '</b>') +
       (tag ? '<u class="tag p' + tag + '">' + TAGS[tag] + '</u>' : '') + '</button>';
@@ -758,7 +865,7 @@
   }
 
   function renderTable() {
-    var html = '';
+    var html = '', hintTo = hintStep && hintStep.level === 3 ? hintStep.to : -2;   // -1 = "+ 新牌組", -2 = 不標
     table.forEach(function (set, i) {
       var ok = !!E.analyze(set);
       html += '<div class="set' + (ok ? '' : ' bad') + '">';
@@ -766,10 +873,10 @@
         var cls = (start && start.inHand[id] ? ' mine' : '') + (fresh[id] ? ' pop' : '');
         html += tileHTML(id, cls, marks[id]);
       });
-      html += '<button class="slot" data-slot="' + i + '" aria-label="放進這一組">+</button></div>';
+      html += '<button class="slot' + (hintTo === i ? ' hint' : '') + '" data-slot="' + i + '" aria-label="放進這一組">+</button></div>';
     });
     if (!table.length) html += '<span class="empty">桌上還沒有牌</span>';
-    html += '<button class="slot new" data-slot="new">+ 新牌組</button>';
+    html += '<button class="slot new' + (hintTo === -1 ? ' hint' : '') + '" data-slot="new">+ 新牌組</button>';
     tableEl.innerHTML = html;
   }
 

@@ -221,6 +221,46 @@ var cases = +process.argv[3] || 4000;
   }
 })();
 
+/* ---------- 提示的出法: 一步一步照著做 ---------- */
+// 照 nextStep 的步驟做到沒有下一步為止. 回傳最後的桌面和手牌
+function followSteps(table, hand, melded) {
+  table = table.map(function (set) { return set.slice(); }); hand = hand.slice();
+  var points = 0, steps = 0, kinds = [];
+  for (; steps < 60; steps++) {
+    var step = E.nextStep({ table: table, hand: hand, melded: melded, points: points });
+    if (!step) break;
+    kinds.push(step.kind);
+    var gone = {}, target = step.to < 0 ? null : table[step.to];
+    step.pick.forEach(function (id) { gone[id] = true; });
+    hand = hand.filter(function (id) { return !gone[id]; });
+    table.forEach(function (set) {
+      var keep = set.filter(function (id) { return !gone[id]; });
+      set.length = 0; Array.prototype.push.apply(set, keep);
+    });
+    if (!target) { target = []; table.push(target); }
+    Array.prototype.push.apply(target, step.pick);
+    table = table.filter(function (set) { return set.length; });
+    if (!melded) points += E.analyze(target) ? E.analyze(target).points : 0;
+  }
+  return { table: table, hand: hand, steps: steps, kinds: kinds };
+}
+(function () {
+  var f = followSteps([run345], [T(0, 6), T(2, 9)], true);
+  check(f.kinds.join() === 'extend' && f.hand.length === 1, '出法: 接一張到順子後面');
+  f = followSteps([], [T(1, 10), T(1, 11), T(1, 12), T(2, 1)], false);
+  check(f.kinds.join() === 'meld' && f.hand.length === 1, '出法: 破冰開新的一組');
+  f = followSteps([], [T(1, 1), T(1, 2), T(1, 3)], false);
+  check(f.steps === 0, '出法: 湊不到 30 分就沒有步驟');
+  var long = [T(0, 3), T(0, 4), T(0, 5), T(0, 6), T(0, 7)];
+  f = followSteps([long], [T(0, 5, 1)], true);
+  check(f.kinds.join() === 'split' && f.hand.length === 0 && f.table.length === 2, '出法: 插進順子中間拆成兩組');
+  f = followSteps([[T(0, 3), T(0, 4), T(0, 5), T(0, 6)]], [T(1, 6), T(2, 6)], true);
+  check(f.kinds.join() === 'borrow' && f.hand.length === 0, '出法: 借順子尾巴的一張');
+  var seven = [T(0, 2), T(0, 3), T(0, 4), T(0, 5), T(0, 6), T(0, 7), T(0, 8)];
+  f = followSteps([seven], [T(1, 5), T(2, 5)], true);
+  check(f.kinds.join() === 'prepare,borrow' && f.hand.length === 0 && f.table.length === 3, '出法: 借順子中間的一張要先拆開');
+})();
+
 /* ---------- 3. 電腦互打 ---------- */
 // withHint: 每一手都順便問一次提示. 提示是完整的搜尋, 比較慢, 所以只在前幾局檢查
 function playGame(seed, withHint, twist) {
@@ -253,6 +293,15 @@ function playGame(seed, withHint, twist) {
       asked++;
       check(answer === 'yes' || answer === 'no' || (twist && answer === 'maybe'), 'seed ' + seed + ' 第 ' + turns + ' 手: 回合剛開始, 提示只能是有或沒有');
       check(!mv || answer === 'yes' || (twist && answer === 'maybe'), 'seed ' + seed + ' 第 ' + turns + ' 手: 電腦出得了牌, 提示卻說沒有');
+    }
+    if (withHint) {
+      // 照提示的步驟做完: 有出牌的話整個回合要合規則, 而且每一步之後桌面都成立
+      var f = followSteps(table, hands[who], melded[who]);
+      if (f.hand.length < hands[who].length) {
+        var fv = E.validateTurn({ before: table, after: f.table, hand: hands[who], melded: melded[who] });
+        check(fv.ok, 'seed ' + seed + ' 第 ' + turns + ' 手: 照提示的步驟做完不合規則: ' + fv.reason);
+      }
+      check(f.steps < 60, 'seed ' + seed + ' 第 ' + turns + ' 手: 提示的步驟停不下來');
     }
     if (mv) {
       var v = E.validateTurn({ before: table, after: mv.table, hand: hands[who], melded: melded[who] });
