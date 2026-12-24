@@ -46,7 +46,8 @@
   }
   button { font: inherit; color: inherit; touch-action: manipulation; }
 
-  /* 整頁固定一個畫面高, 由上到下: 對手, 自己的牌, 按鈕, 桌面. 桌面在最下面最好點, 沒有任何區塊需要捲動 */
+  /* 整頁固定一個畫面高, 由上到下: 對手, 自己的牌, 按鈕, 桌面. 桌面在最下面最好點, 沒有任何區塊需要捲動.
+     大桌面 (body.big) 只留按鈕和手牌, 其他空間都給桌面, 見下面 "大桌面" 那一段 */
   main {
     /* 牌的寬度由 fitTiles() 決定: 牌少時盡量大, 牌多了整體縮小到桌面剛好放得下. 這裡是程式跑之前的預設值 */
     --tw: 34px;
@@ -140,12 +141,12 @@
   #table .empty { align-self: center; color: var(--muted); font-size: 13px; }
 
   /* 自己的牌 */
-  #rackBox { flex: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 0 6px 6px; }
-  body.myturn #rackBox { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   #rack {
-    /* 手牌和桌上的牌同一個尺寸 (--tw, --th), 全部排出來不捲動 */
+    /* 手牌和桌上的牌同一個尺寸 (--tw, --th), 全部排出來不捲動. 沒有外框, 直接排在頁面上.
+       上面留一點空間給選取時往上浮的牌 */
+    flex: none;
     display: grid; grid-template-columns: repeat(auto-fill, var(--tw)); gap: 4px; justify-content: space-between;
-    padding: 8px 1px 0;
+    padding: 4px 2px 0;
   }
   /* 排序鈕和手牌共用空間: 佔最後一排右邊的幾格 (--seg-span 由 fitTiles 算), 那一排滿了才會換到下一排 */
   .seg {
@@ -161,7 +162,7 @@
   #rack .tile.new { background: #fff3c4; }
   #rack .slot.back { grid-column: span 2; width: auto; font-size: 13px; }
 
-  .actions { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 6px; flex: none; }
+  .actions { display: grid; grid-template-columns: 40px 1fr 1fr 1.6fr; gap: 6px; flex: none; }
   .actions button {
     border: 1px solid var(--border); background: var(--panel); border-radius: 10px;
     min-height: 40px; font-size: 15px; cursor: pointer;
@@ -169,10 +170,22 @@
   .actions button:active { transform: scale(0.97); }
   .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .actions button:disabled { opacity: 0.4; cursor: default; transform: none; }
+  /* 切換大桌面的按鈕: 只有圖示. 一般畫面顯示 "放大", 大桌面顯示 "縮回" */
+  #btnBig { display: flex; align-items: center; justify-content: center; padding: 0; }
+  #btnBig svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #btnBig .shrink, body.big #btnBig .grow { display: none; }
+  body.big #btnBig .shrink { display: inline; }
+  body.big #btnBig { border-color: var(--accent); color: var(--accent); }
   /* 完成不能按的時候, 按鈕上直接寫原因 */
   .actions button.why:disabled {
     opacity: 1; background: var(--panel); border-color: var(--bad); color: var(--bad); font-size: 14px; font-weight: 400;
   }
+
+  /* 大桌面: 第一排按鈕, 第二排手牌, 剩下全部是桌面. 標題和對手收起來 */
+  body.big header, body.big #opps { display: none; }
+  body.big .actions { order: -1; }
+  /* 最上面變成按鈕了, 提示改蓋在桌面的最下面 */
+  body.big #toast { top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); }
 
   /* 短暫的提示: 蓋在最上面的對手那一帶, 不佔版面也不擋操作 */
   #toast {
@@ -226,11 +239,15 @@
 
   <div id="opps"></div>
 
-  <div id="rackBox">
-    <div id="rack"></div>
-  </div>
+  <div id="rack"></div>
 
   <div class="actions">
+    <button id="btnBig" aria-label="大桌面" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="grow" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>
+        <path class="shrink" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>
+      </svg>
+    </button>
     <button id="btnUndo">復原</button>
     <button id="btnDraw">抽牌</button>
     <button id="btnDone" class="primary">完成</button>
@@ -270,6 +287,7 @@
       <li>紅色虛線框: 這一組還不成立</li>
       <li>復原: 回到這回合剛開始的樣子. 桌面沒動過才能抽牌</li>
       <li>完成不能按的時候, 按鈕上會寫原因</li>
+      <li>復原左邊的方框按鈕: 切換大桌面. 大桌面只留一排按鈕和手牌, 其他空間都給桌面. 再按一次回到原本的畫面</li>
       <li>最上面的 "上回合 00:42": 你上一個回合花了多久. 輪到你時開始算, 回合結束才顯示</li>
       <li>手牌右下角的 "顏色 / 數字": 切換手牌的排序</li>
       <li>牌多的時候, 所有牌會一起縮小, 讓桌面不用捲動</li>
@@ -310,12 +328,13 @@
   var COLOR_NAMES = ['紅', '藍', '綠', '橘'];
   var BOT_DELAY = 650;                 // 電腦出手前停一下, 讓人看得出輪到誰
   var SAVE_KEY = 'tilerummy.save';
+  var BIG_KEY = 'tilerummy.big';       // 是否用大桌面. 這是畫面偏好, 和牌局分開存, 換局也留著
   var SAVE_VERSION = 2;
 
   var $ = function (id) { return document.getElementById(id); };
   var oppsEl = $('opps'), tableEl = $('table'), toastEl = $('toast');
   var rackEl = $('rack'), mainEl = document.querySelector('main');
-  var btnUndo = $('btnUndo'), btnDraw = $('btnDraw'), btnDone = $('btnDone');
+  var btnUndo = $('btnUndo'), btnDraw = $('btnDraw'), btnDone = $('btnDone'), btnBig = $('btnBig');
 
   var pool = [], hands = [[], [], [], []], melded = [], table = [];
   var turn = -1, over = true, passes = 0;
@@ -735,6 +754,21 @@
   }
   window.addEventListener('resize', fitTiles);
 
+  /* ---------- 大桌面: 只留按鈕和手牌, 其他空間都給桌面 ---------- */
+  var big = false;
+  try { big = localStorage.getItem(BIG_KEY) === '1'; } catch (e) { /* 讀不到就用一般畫面 */ }
+  function showBig() {
+    document.body.classList.toggle('big', big);
+    btnBig.setAttribute('aria-pressed', big ? 'true' : 'false');
+  }
+  function toggleBig() {
+    big = !big;
+    try { localStorage.setItem(BIG_KEY, big ? '1' : '0'); } catch (e) { /* 存不了就只有這次有效 */ }
+    showBig();
+    fitTiles();   // 桌面的高度變了, 牌的大小要重算
+  }
+  showBig();
+
   /* ---------- 事件 ---------- */
   function onBoardClick(onTable) {
     return function (ev) {
@@ -760,6 +794,7 @@
     sortHand();
     render();
   });
+  btnBig.addEventListener('click', toggleBig);
   btnUndo.addEventListener('click', undo);
   btnDraw.addEventListener('click', draw);
   btnDone.addEventListener('click', done);
