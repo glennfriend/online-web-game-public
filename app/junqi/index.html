@@ -229,11 +229,22 @@
   .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .actions button.full { grid-column: 1 / -1; }
 
-  details { font-size: 14px; color: var(--muted); line-height: 1.7; margin-top: 10px; }
-  details summary { cursor: pointer; color: var(--ink); }
-  details ul { margin: 6px 0 0; padding-left: 20px; }
-  details h2 { font-size: 14px; color: var(--ink); margin: 10px 0 4px; }
-  details h2 small { font-weight: normal; color: var(--muted); margin-left: 6px; }
+  /* 玩法說明:蓋住整個畫面的一頁,每個畫面右上角的「說明」都打得開 */
+  #help { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; font-size: 14px; color: var(--muted); line-height: 1.7; }
+  #help .bar {
+    position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid var(--border);
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  }
+  #help .bar div { max-width: 460px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; }
+  #help .bar strong { font-size: 17px; color: var(--ink); }
+  #help .bar button {
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 10px;
+    min-height: 40px; padding: 0 18px; font: inherit; font-size: 15px; cursor: pointer; touch-action: manipulation;
+  }
+  #help .body { max-width: 460px; margin: 0 auto; padding: 2px 12px calc(24px + env(safe-area-inset-bottom)); }
+  #help ul { margin: 6px 0 0; padding-left: 20px; }
+  #help h2 { font-size: 14px; color: var(--ink); margin: 10px 0 4px; }
+  #help h2 small { font-weight: normal; color: var(--muted); margin-left: 6px; }
   #legend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px 4px; }
   #legend div { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--ink); }
   #legend .box { width: 34px; height: 34px; border-radius: 6px; background: var(--tile); border: 1px solid var(--tile-line); display: flex; align-items: center; justify-content: center; }
@@ -244,7 +255,7 @@
 <main>
   <header>
     <h1>軍棋<small id="lvl"></small></h1>
-    <span><a href="#" id="lnkMenu" hidden>模式</a><a href="#" id="lnkRestart" hidden>重來</a></span>
+    <span><a href="#" id="lnkHelp">說明</a><a href="#" id="lnkMenu" hidden>模式</a><a href="#" id="lnkRestart" hidden>重來</a></span>
   </header>
   <div class="actions" id="restartRow" hidden style="margin-bottom:8px">
     <button id="btnKeep">繼續玩</button>
@@ -302,8 +313,9 @@
     </div>
   </div>
 
-  <details>
-    <summary>玩法說明</summary>
+  <div id="help" hidden>
+    <div class="bar"><div><strong>玩法說明</strong><button id="btnHelpClose" type="button">關閉</button></div></div>
+    <div class="body">
     <h2>棋子圖示<small>由大到小,最後三個是特殊棋</small></h2>
     <div id="legend"></div>
     <h2>三種模式</h2>
@@ -319,7 +331,7 @@
         兩張地圖各自記住自己的布陣和沒下完的棋局,按右上角「重來」裡的「換地圖」可以先去玩另一張。
       </li>
       <li><strong>Roguelike</strong>:一個人打全部,其他顏色都是敵人,而且他們是同一隊。前九關是一對一 2 關、一對二 3 關、一對三 4 關(一對二開始用直線棋盤),同樣的人數每多打一關,敵人裡就多一個強的電腦。九關之後沒有盡頭,一直是一對三個強敵,看你能打到第幾關。輸一關就要從第一關重來。
-        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:偵查司令、偵查軍旗、探雷、偵爆、鐵甲、護旗、戰報、老兵拿到就自動生效;偵察、援軍、徵召工兵、晉升、透視、傘兵、策反、急行軍要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
+        每一關開始前,從三張隨機的卡片裡選一張,選到的卡片會一直帶著。卡片有兩種:偵查司令、偵查軍旗、探雷、偵爆、鐵甲、護旗、戰報、老兵拿到就自動生效;偵察、援軍、徵召工兵、晉升、透視、傘兵、策反、炸彈要在輪到你的時候按棋盤下方的卡片才會用(藍框、後面有剩餘次數),用卡片不算一步棋,每一關都會補滿次數。
         戰報:殺掉我軍的敵棋會直接亮在棋盤上;同歸於盡的敵棋記在棋盤下方的「戰報紀錄」。</li>
     </ul>
     <h2>規則</h2>
@@ -337,7 +349,8 @@
       <li>三種模式的進度各自自動存起來,關掉再打開、或換去玩別的模式再回來,都可以接著玩。</li>
       <li style="margin-bottom:1.6em"><span id="lnkDev" style="-webkit-tap-highlight-color:transparent">點擊</span>之後可以顯示所有棋子。</li>
     </ul>
-  </details>
+    </div>
+  </div>
 </main>
 
 <script src="engine.js"></script>
@@ -404,7 +417,7 @@
     para:      { name: '傘兵',   desc: '空投一顆排長到任何空的行營(圓圈)。每關 1 次。', uses: 1, target: true, prompt: '點一個空的行營(圓圈)。' },
     turncoat:  { name: '策反',   desc: '點敵棋,旅長以下變我方,反之亮棋,使用次數為敵人數量。', uses: 1, target: true, prompt: '點一顆敵棋,旅長以下才策反得動。' },
     veteran:   { name: '老兵',   desc: '我方的棋每贏 2 次升一級,最高到軍長。' },
-    march:     { name: '急行軍', desc: '這一回合連走兩步。每關 1 次。', uses: 1 }
+    ammo:      { name: '炸彈',   desc: '空的行營多一顆炸彈。每關 2 次。', uses: 2 }
   };
   var CARD_IDS = Object.keys(CARDS);
   // 偵察可以重複拿來升級:1 級亮 6 顆,每升一級多 2 顆
@@ -453,7 +466,6 @@
     mainClass(id === 'game');
     var rl = kind === 'rl', none = id === 'menu' || !run;
     $('lnkMenu').hidden = id === 'menu';
-    document.querySelector('details').hidden = id === 'menu' || id === 'pick';   // 選模式、選卡的畫面不放玩法說明
     $('lnkRestart').hidden = none || (rl ? run.level === 1 && run.phase === 'pick' : id !== 'game');
     $('restartRow').hidden = true;
     $('btnGiveUp').textContent = rl ? '放棄,從第一關重來' : '放棄,重新布陣';
@@ -542,7 +554,6 @@
 
   /* ---------- 手上的卡片 ---------- */
   var target = '';              // 按了要指定目標的卡片(透視、傘兵),等你點棋盤
-  var armed = false;            // 急行軍已按下,這一步走完還能再走一步
   // 這一關能用幾次:晉升(每個敵人 3 次)和透視(每個敵人 2 次)看敵人數,其他卡片是固定的
   function maxUses(id) {
     var foes = cfg().foes.length;
@@ -558,7 +569,7 @@
       if (c.uses && playing) {
         // 要按才會用的卡片:藍框是還能用,後面的數字是這一關還剩幾次
         if (id !== 'scout') label += ' ×' + left(id);        // 偵察的名字已經有 x 幾顆,後面不再接次數(用掉會變淡)
-        cls = (id === 'march' && armed) || target === id ? 'use on' : left(id) > 0 ? 'use' : 'spent';
+        cls = target === id ? 'use on' : left(id) > 0 ? 'use' : 'spent';
       }
       if (id === 'armor' && playing && !myArmor(9)) cls = 'spent';
       if (id === 'guard' && playing && !myArmor(J.FLAG)) cls = 'spent';
@@ -577,12 +588,6 @@
     if (!b) return;
     var id = b.dataset.id, c = CARDS[id];
     var line = run.phase === 'play' ? $('status') : $('setupStatus');
-    if (id === 'march' && run.phase === 'play' && !busy && state && !state.over && state.turn === 0 && (armed || left(id) > 0)) {
-      armed = !armed;
-      renderHand();
-      line.innerHTML = armed ? '<b>急行軍</b>:這一步走完,可以再走一步。再按一次取消。' : '急行軍取消了。';
-      return;
-    }
     if (c.target && run.phase === 'play' && (target === id || left(id) > 0)) {
       if (busy || !state || state.over || state.turn !== 0) { line.innerHTML = '<b>' + c.name + '</b>:輪到你的時候才能用。'; return; }
       target = target === id ? '' : id;
@@ -591,7 +596,7 @@
       line.innerHTML = !target ? c.name + '取消了。' : '<b>' + c.name + '</b>:' + c.prompt + '再按一次卡片取消。';
       return;
     }
-    if (c.uses && id !== 'march' && run.phase === 'play' && left(id) > 0) {
+    if (c.uses && run.phase === 'play' && left(id) > 0) {
       if (busy || !state || state.over || state.turn !== 0) { line.innerHTML = '<b>' + c.name + '</b>:輪到你的時候才能用。'; return; }
       var msg = useCard(id);
       if (!msg) return;
@@ -663,9 +668,9 @@
       if (!names.length) { setStatus('<b>晉升</b>:沒有可以升級的棋(排長、連長、營長、團長,大本營裡的不算)。'); return ''; }
       return names.join('、') + '。';
     }
-    if (id === 'reinforce' || id === 'draft') {
+    if (id === 'reinforce' || id === 'draft' || id === 'ammo') {
       var spots = [[2, 2], [1, 1], [1, 3], [3, 1], [3, 3]].map(function (x) { return J.pos(0, x[0], x[1]); }).filter(function (q) { return !state.board[q]; });
-      var type = id === 'draft' ? 1 : 8;                       // 徵召是工兵,援軍是軍長
+      var type = id === 'draft' ? 1 : id === 'ammo' ? J.BOMB : 8;   // 徵召是工兵,炸彈卡是炸彈,援軍是軍長
       if (!spots.length) { setStatus('<b>' + CARDS[id].name + '</b>:我方的行營都有棋,先空出一個再用。'); return ''; }
       J.addPiece(state, spots[0], 0, type);
       return '一顆' + J.NAMES[type] + '進了行營。';
@@ -1020,7 +1025,7 @@
     personas = [null, 'math', 'math', 'math'];
     c.seats.forEach(function (s, i) { personas[s] = pool[i]; lay[s] = J.aiLayout(s, pool[i]); });
     state = J.newGame(lay, 0, personas);
-    notes = {}; seen = {}; morgue = []; told = ''; run.uses = {}; armed = false; target = '';
+    notes = {}; seen = {}; morgue = []; told = ''; run.uses = {}; target = '';
 
     // 開戰時生效的卡片
     foes.forEach(function (s) {
@@ -1044,7 +1049,7 @@
   function enterGame() {
     for (var s = 1; s <= 3; s++) WHO[s] = SEAT[s] + (J.PERSONAS[personas[s]] ? J.PERSONAS[personas[s]].name : '');
     state.personas = personas;
-    sel = -1; dests = []; lastEv = null; busy = false; armed = false; target = '';
+    sel = -1; dests = []; lastEv = null; busy = false; target = '';
     show('game');
     $('btnNext').hidden = true;
     buildBoard();
@@ -1130,13 +1135,6 @@
         }
       }
     }
-    // 急行軍:這一步走完,還是輪到我
-    var again = false;
-    if (armed && mover.side === 0) {
-      armed = false;
-      run.uses.march = left('march') - 1;
-      if (!state.over && state.alive[0] && canMove(0)) { state.turn = 0; again = true; }
-    }
     save();
     renderMarks();
     Array.prototype.forEach.call(piecesEl.querySelectorAll('.pc'), function (n) { n.classList.remove('sel', 'arrived', 'dim'); });
@@ -1151,7 +1149,6 @@
       }
       render();
       var msg = describe(ev);
-      if (again) msg += (msg ? ' ' : '') + '<b>急行軍</b>:再走一步。';
       later(function () { next(msg); }, ev.defender ? 650 : 120);
     }, dur + 30);
   }
@@ -1265,7 +1262,18 @@
     ev.preventDefault();
     if (history.state && history.state.junqi) history.back(); else showMenu();
   });
+  // 玩法說明:多放一筆瀏覽紀錄,手機按返回鍵是關掉說明,不是離開這一盤
+  $('lnkHelp').addEventListener('click', function (ev) {
+    ev.preventDefault();
+    $('help').hidden = false;
+    $('help').scrollTop = 0;
+    try { history.pushState({ junqi: kind, help: 1 }, ''); } catch (e) { /* 忽略 */ }
+  });
+  $('btnHelpClose').addEventListener('click', function () {
+    if (history.state && history.state.help) history.back(); else $('help').hidden = true;
+  });
   window.addEventListener('popstate', function (ev) {
+    $('help').hidden = true;
     var k = ev.state && ev.state.junqi;
     if (k === 'duel' || k === 'team' || k === 'rl') { if (kind !== k) open(k); }
     else if (kind) showMenu();
